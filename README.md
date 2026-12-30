@@ -197,6 +197,12 @@ For private diagnostics, upload a single TAR file instead of publishing.
 A `--push` attempts `git pull --rebase` before pushing, but unrelated local
 changes or conflicts may still require manual Git reconciliation.
 
+## Native chat research
+
+[ChatProbe](docs/research/native-chat.md) is a standalone, opt-in tool for
+checking native chat controls and events without changing the UI or sending
+chat messages. It does not need the collector or TCP plugin.
+
 ## APIProbe (in-game discovery)
 
 The first discovery plugin is in [plugin/APIProbe](plugin/APIProbe).

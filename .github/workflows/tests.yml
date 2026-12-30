@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, research/native-chat]
   pull_request:
 
 jobs:
@@ -20,3 +20,8 @@ jobs:
         run: lua5.1 t/mock-plugin.lua
       - name: Run APIProbe strict-global mock (Lua 5.4)
         run: lua5.4 t/mock-plugin.lua
+
+      - name: Run ChatProbe strict-global mock (Lua 5.1)
+        run: lua5.1 t/mock-chatprobe.lua
+      - name: Run ChatProbe strict-global mock (Lua 5.4)
+        run: lua5.4 t/mock-chatprobe.lua

@@ -1,0 +1,310 @@
+-- Standalone, opt-in native chat research. No socket, chat send, aliases,
+-- key bindings, UI writes, or privileged API calls. Do not log chat text.
+local function info(message)
+    -- Avoid oversized lines in the game console. Prefer a word boundary.
+    while #message > 180 do
+        local cut = 180
+        while cut > 1 and string.sub(message, cut, cut) ~= " " do cut = cut - 1 end
+        if cut == 1 then cut = 180 end
+        print("[ChatProbe] " .. string.sub(message, 1, cut))
+        message = string.sub(message, cut + 1)
+    end
+    print("[ChatProbe] " .. message)
+end
+
+-- Explicit closures are needed for VO's strict-global environment.
+local globals = {
+    {"HUD", function() return HUD end},
+    {"GeneralChatPanel", function() return GeneralChatPanel end},
+    {"chatinfo", function() return chatinfo end},
+    {"chatreceiver", function() return chatreceiver end},
+    {"command_pretty_names", function() return command_pretty_names end},
+    {"PDAChatArea", function() return PDAChatArea end},
+    {"StationChatArea", function() return StationChatArea end},
+    {"CapShipChatArea", function() return CapShipChatArea end},
+    {"MaximizedSpaceChat", function() return MaximizedSpaceChat end},
+    {"MaximizedStationChat", function() return MaximizedStationChat end},
+    {"MaximizedCapShipChat", function() return MaximizedCapShipChat end},
+    {"ChatLogTemplate", function() return ChatLogTemplate end},
+    {"chatareatemplate", function() return chatareatemplate end},
+    {"chatareatemplate2", function() return chatareatemplate2 end},
+    {"GetRegisteredCommands", function() return GetRegisteredCommands end},
+    {"GetRegisteredUserCommands", function() return GetRegisteredUserCommands end},
+    {"SendChat", function() return SendChat end},
+    {"ProcessEvent", function() return ProcessEvent end},
+    {"SetChatLogReceiver", function() return SetChatLogReceiver end},
+    {"GetCurrentChatTab", function() return GetCurrentChatTab end},
+    {"SetCurrentChatTab", function() return SetCurrentChatTab end},
+    {"gkinterface", function() return gkinterface end},
+    {"gkinterface.GKProcessCommand", function() return gkinterface.GKProcessCommand end},
+    {"gkinterface.GetBindsForCommand", function() return gkinterface.GetBindsForCommand end},
+    {"iup", function() return iup end},
+}
+
+local function read(get)
+    local ok, value = pcall(get)
+    if not ok then return "unavailable", nil end
+    return type(value), value
+end
+
+-- Inspect only the immediate keys of selected, already accessible tables.
+-- Never stringify their values, recurse into tables, or inspect chat logs.
+local function keys(value)
+    local found, count, skipped, limited = {}, 0, 0, false
+    local key
+    while true do
+        local k, v = next(value, key)
+        if k == nil then break end
+        key = k
+        count = count + 1
+        if count > 128 then limited = true; break end
+        if type(k) == "string" and #k <= 60
+                and string.match(k, "^[%a_][%w_]*$") then
+            found[#found + 1] = k .. ":" .. type(v)
+        else
+            skipped = skipped + 1
+        end
+    end
+    table.sort(found)
+    if #found > 36 then
+        for i = #found, 37, -1 do found[i] = nil end
+        limited = true
+    end
+    local suffix = "; non-identifier keys omitted=" .. skipped
+    if limited then suffix = suffix .. "; truncated" end
+    return table.concat(found, " ") .. suffix
+end
+
+local function scan()
+    info("scan begin")
+    local parts = {}
+    for _, entry in ipairs(globals) do
+        local kind = read(entry[2])
+        parts[#parts + 1] = entry[1] .. "=" .. kind
+        if #parts == 4 then
+            info(table.concat(parts, " "))
+            parts = {}
+        end
+    end
+    if #parts > 0 then info(table.concat(parts, " ")) end
+    for i = 1, 4 do
+        local entry = globals[i]
+        local kind, value = read(entry[2])
+        if kind == "table" then
+            local ok, summary = pcall(keys, value)
+            info(entry[1] .. " keys: " .. (ok and summary or "unavailable"))
+        end
+    end
+    info("scan end")
+end
+
+-- These paths come from old plugin examples, not verified modern layouts.
+-- Read only named fields and types; never read value, title or log contents.
+local widgets = {
+    {"HUD.chatframe", function() return HUD.chatframe end},
+    {"HUD.chatcontainer", function() return HUD.chatcontainer end},
+    {"HUD.chatcontainer.vbox", function() return HUD.chatcontainer.vbox end},
+    {"HUD.chatframe[1][1][1][2]", function() return HUD.chatframe[1][1][1][2] end},
+    {"HUD.chatframe[1][1][2][2]", function() return HUD.chatframe[1][1][2][2] end},
+    {"GeneralChatPanel", function() return GeneralChatPanel end},
+    {"PDAChatArea[2][2]", function() return PDAChatArea[2][2] end},
+    {"StationChatArea[2][2]", function() return StationChatArea[2][2] end},
+    {"CapShipChatArea[2][2]", function() return CapShipChatArea[2][2] end},
+    {"MaximizedSpaceChat[1][1][1][2][2]", function() return MaximizedSpaceChat[1][1][1][2][2] end},
+    {"MaximizedStationChat[1][1][1][2][2]", function() return MaximizedStationChat[1][1][1][2][2] end},
+    {"MaximizedCapShipChat[1][1][1][2][2]", function() return MaximizedCapShipChat[1][1][1][2][2] end},
+}
+local fields = {
+    "action", "k_any", "keypress_cb", "getfocus_cb", "killfocus_cb",
+    "visible", "active", "nc", "input", "entry", "chatentry", "chatinput",
+    "edit", "textbox", "chatlog", "chatframe", "chatcontainer", "area",
+    "setup", "prompt", "activate", "send", "sendchat", "show", "hide",
+}
+local function inspect_widgets()
+    info("widgets begin")
+    for _, entry in ipairs(widgets) do
+        local kind, value = read(entry[2])
+        local parts = {entry[1] .. "=" .. kind}
+        if kind == "table" or kind == "userdata" then
+            for _, field in ipairs(fields) do
+                local k = read(function() return value[field] end)
+                if k ~= "nil" and k ~= "unavailable" then
+                    parts[#parts + 1] = field .. ":" .. k
+                end
+            end
+        end
+        info(table.concat(parts, " "))
+    end
+    info("widgets end")
+end
+
+-- The documented registry getters are called only on explicit request.
+-- Report only recognized chat-related command tokens, not aliases, arguments,
+-- descriptions or arbitrary registry strings.
+local function chat_command(value)
+    if type(value) ~= "string" or #value > 60
+            or not string.match(value, "^[%a_][%w_]*$") then return false end
+    local lower = string.lower(value)
+    return lower == "say" or lower == "sector" or lower == "msg"
+        or lower == "prompt" or lower == "echo"
+        or string.match(lower, "^say_")
+        or string.match(lower, "^chat")
+        or string.match(lower, "^activate_?chat")
+end
+local function commands()
+    local getters = {
+        {"GetRegisteredCommands", function() return GetRegisteredCommands() end},
+        {"GetRegisteredUserCommands", function() return GetRegisteredUserCommands() end},
+    }
+    info("commands begin")
+    for _, entry in ipairs(getters) do
+        local kind, value = read(entry[2])
+        info(entry[1] .. " returns=" .. kind)
+        if kind == "table" then
+            local ok, summary = pcall(function()
+                local result, count, truncated = {}, 0, false
+                local key
+                while true do
+                    local k, v = next(value, key)
+                    if k == nil then break end
+                    key = k
+                    count = count + 1
+                    if count > 4096 then truncated = true; break end
+                    local name, id
+                    if chat_command(k) then
+                        name = k
+                        if type(v) == "number" then id = v end
+                    elseif chat_command(v) then
+                        name = v
+                        if type(k) == "number" then id = k end
+                    end
+                    if name then
+                        if #result >= 64 then truncated = true; break end
+                        result[#result + 1] = name .. (id and ("#" .. id) or "")
+                    end
+                end
+                table.sort(result)
+                return table.concat(result, " ") .. "; scanned=" ..
+                    math.min(count, 4096) .. (truncated and "; truncated" or "")
+            end)
+            info(entry[1] .. ": " .. (ok and summary or "unavailable"))
+        end
+    end
+    info("commands end")
+end
+
+-- Record only recognized visibility/active flags. Never read value or text.
+-- An event can run before or after the game's own handler, so treat these
+-- snapshots as observations at callback time, not proof of actual focus.
+local function flag(value, field)
+    local ok, result = pcall(function() return value[field] end)
+    if not ok then return "?" end
+    if result == true or result == "YES" then return "Y" end
+    if result == false or result == "NO" then return "N" end
+    return "?"
+end
+
+local function widget_state(index, label)
+    local kind, value = read(widgets[index][2])
+    if kind ~= "table" and kind ~= "userdata" then return label .. "=?" end
+    return label .. "=" .. flag(value, "visible") .. "/" .. flag(value, "active")
+end
+
+local event_names = {
+    "ACTIVATE_CHAT_CHANNEL", "ACTIVATE_CHAT_GROUP", "ACTIVATE_CHAT_GUILD",
+    "ACTIVATE_CHAT_MISSION", "ACTIVATE_CHAT_PRIVATE", "ACTIVATE_CHAT_SAY",
+    "ACTIVATE_CHAT_SECTOR", "ACTIVATE_CHAT_USER", "CHAT_DONE",
+    "CHAT_ENTERED", "CHAT_CANCELLED", "CHANGE_ACTIVE_CHATTAB", "COMMAND",
+    "PLAYER_LOGGED_OUT", "UNLOAD_INTERFACE",
+}
+local MAX_EVENTS = 80
+local watching, trace, dropped, running = {}, {}, 0, false
+local observer = {}
+
+-- Do not print while observing: print can itself cause chat events. Avoid
+-- reading any argument values except the previously observed numeric command ID.
+function observer:OnEvent(event, ...)
+    if not running or not watching[event] then return end
+    if #trace >= MAX_EVENTS then
+        dropped = dropped + 1
+        return
+    end
+    local count, parts = select("#", ...), {}
+    for i = 1, math.min(count, 12) do
+        parts[#parts + 1] = type(select(i, ...))
+    end
+    local line = event .. " argc=" .. count .. " types=" .. table.concat(parts, ",")
+    if count > 12 then line = line .. ",..." end
+    if event == "COMMAND" and type((...)) == "number" then
+        line = line .. " command_id=" .. (...)
+    end
+    if string.match(event, "^ACTIVATE_CHAT_") or event == "CHAT_DONE"
+            or event == "CHAT_CANCELLED" then
+        line = line .. " ui(v/a): " .. widget_state(4, "hud")
+            .. " " .. widget_state(7, "pda") .. " " .. widget_state(8, "station")
+            .. " " .. widget_state(9, "capship")
+    end
+    trace[#trace + 1] = line
+end
+
+local function stop()
+    running = false
+    for _, name in ipairs(event_names) do
+        if watching[name] then
+            local ok, result = pcall(UnregisterEvent, observer, name)
+            if ok and result ~= false then
+                watching[name] = nil
+            else
+                info("could not unregister " .. name .. "; observer is inactive")
+            end
+        end
+    end
+end
+
+local function start()
+    if running then info("already watching; stop first"); return end
+    trace, dropped = {}, 0
+    local available, failed = {}, {}
+    for _, name in ipairs(event_names) do
+        if not watching[name] then
+            local ok, result = pcall(RegisterEvent, observer, name)
+            if ok and result ~= false then watching[name] = true end
+        end
+        if watching[name] then
+            available[#available + 1] = name
+        else
+            failed[#failed + 1] = name
+        end
+    end
+    running = #available > 0
+    info("watching " .. #available .. " events; /chatprobe stop to report")
+    if #failed > 0 then info("unavailable: " .. table.concat(failed, " ")) end
+end
+
+local function report()
+    info("trace begin; events=" .. #trace .. " dropped=" .. dropped)
+    for i, line in ipairs(trace) do info(i .. " " .. line) end
+    info("trace end")
+end
+
+-- The lifecycle listener remains a passive observer; stop on logout/unload
+-- so a recording cannot accidentally continue into another game session.
+local event_handler = observer.OnEvent
+function observer:OnEvent(event, ...)
+    event_handler(self, event, ...)
+    if running and (event == "PLAYER_LOGGED_OUT" or event == "UNLOAD_INTERFACE") then
+        stop()
+    end
+end
+
+RegisterUserCommand("chatprobe", function(_, args)
+    local command = args and args[1]
+    if command == "scan" then scan()
+    elseif command == "widgets" then inspect_widgets()
+    elseif command == "commands" then commands()
+    elseif command == "start" then start()
+    elseif command == "stop" then stop(); report()
+    elseif command == "report" then report()
+    else info("/chatprobe scan | widgets | commands | start | stop | report") end
+end)
+info("loaded; /chatprobe for help")
