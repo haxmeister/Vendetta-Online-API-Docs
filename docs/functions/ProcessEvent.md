@@ -31,7 +31,10 @@ ProcessEvent("ACTIVATE_CHAT_USER", "chatprobe_input")
 The event opened the native editor with the registered local command
 label. Submitting the fixed test text reached that local command's
 handler. Two color-prefixed local destinations were also activated and
-received separate callbacks.
+received separate callbacks. Appending one ASCII space to the
+activation argument (not to the registered colored command name)
+produced a visible separator and exact single-token callback matches
+for both test destinations.
 
 The probe observed the event and successful local routing; it did not
 establish a general authorization model or exact return signature for

@@ -1,11 +1,10 @@
 # Native chat research
 
-**Status:** Phase 3 verified direct activation and exact text routing to a
-local command from ordinary plugin Lua. Phase 4 verified distinct colored
-native prompts and separate local destination callbacks. Exact colored-test
-fixture matching and key binding/menu behavior remain to be confirmed.
-Phase 5 compares the colored activation token with and without a trailing
-space, using redacted argument shape reports.
+**Status:** Verified direct native editor activation, distinct colored
+prompts, separate local destination callbacks, and exact single-token
+fixture routing from ordinary plugin Lua. Phase 5 verified the trailing
+ASCII space for colored prompt activation. Actual key binding/menu,
+other UI contexts, and multi-word message preservation remain unverified.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -136,8 +135,7 @@ appearance, but not the exact submitted text or its argument layout.
 Phase 3 already verified exact text through an uncolored local command.
 The researcher clarified that the colored input had no space between the
 label and the entered text, and that no manual separator was typed. The
-legacy Skynet2 alias included a space after the colored command. Whether
-that accounts for the fixture mismatch is still a hypothesis.
+legacy Skynet2 alias included a space after the colored command. Phase 5 confirmed the corrected activation with one trailing space.
 
 The read-only description lookup returned a string for say_channel,
 but nil for say_guild and both plugin opener names. This does not prove
@@ -148,6 +146,40 @@ in this trace.
 See also [ACTIVATE_CHAT_USER](../events/ACTIVATE_CHAT_USER.md),
 [ProcessEvent](../functions/ProcessEvent.md), and
 [GeneralChatPanel](../tables/GeneralChatPanel.md).
+
+## Phase 5 findings — December 30, 2026 (local time)
+
+The sixth live log contains 41 events and no dropped records. Both
+registered colored test destinations were activated with exactly one
+trailing ASCII space in the event argument. The researcher confirmed
+the native prompt now displayed the gap before the entered message,
+without typing a space manually. The callbacks received the complete
+expected single-token strings:
+
+~~~text
+colored local callback channel=alliance fixture=match args=table[1:string:18] separator=1
+colored local callback channel=public fixture=match args=table[1:string:16] separator=1
+~~~
+
+The successful form for these color-coded labels is:
+
+~~~lua
+local command = "\12737c8abProbeAlliance:"
+RegisterUserCommand(command, local_handler)
+-- After the previous chat command input has closed:
+ProcessEvent("ACTIVATE_CHAT_USER", command .. " ")
+~~~
+
+The trailing space is in the activation argument only, not the
+registered command name. The earlier no-space test failed the exact
+fixture comparison; the new space variant passed for both destinations.
+The earlier trace did not record argument shapes, so the exact nature of
+the mismatch cannot be recovered from it. There is no need to change
+native widgets or invoke the prompt command to obtain these controls.
+
+This completes the original native editor feasibility investigation.
+Multi-word and punctuation handling, key bindings, and contexts outside
+the observed in-flight tests should be verified during integration.
 
 ## 1. Inspect exposed objects and commands
 

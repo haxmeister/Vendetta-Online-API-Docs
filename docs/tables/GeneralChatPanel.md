@@ -25,7 +25,9 @@ and `HUD.chatcontainer.chatentry` compared equal. Native group, guild,
 channel and user-command chat used the same editor, focus and action
 callback within each trace. The title changed according to the
 destination. The `ACTIVATE_CHAT_USER` event also opened colored local
-command prompts in that editor.
+command prompts in that editor. Supplying a trailing space in the
+colored command activation argument produced the visible gap before
+entered text and both local callbacks received their fixed test tokens.
 
 The log table's contents and function behavior were not inspected or
 invoked. No widget properties were changed, and station/PDA behavior
