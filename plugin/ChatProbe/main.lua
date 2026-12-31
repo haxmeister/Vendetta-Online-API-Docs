@@ -1,6 +1,6 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
 -- key bindings or privileged API calls. Do not log chat text.
--- Phases 7–9 optionally append and remove one test toggle.
+-- Phases 7–10 optionally append and remove one test toggle.
 -- Direct native activation was verified in phase 3. Phases 4 and 5 use
 -- fixed colored local test destinations, never real chat destinations.
 -- Phase 5 compares the command token with and without a trailing space.
@@ -850,13 +850,38 @@ local function remove_selector_probe()
     info("layout native selection=" .. (selector_layout_state(current) == probe.selection and "unchanged" or "changed-or-unavailable"))
 end
 
-local function append_selector_probe(which, enabled, styled)
+-- Historical VO documentation lists GetAttributes and stationtoggle.
+-- Inspect only attribute names on the known native toggle or our own
+-- factory-created widget. Do not dump an attribute value or any UI text.
+local function inspect_toggle_attrs(api, widget, label)
+    if not api.GetAttributes then return end
+    local kind, result = read(function() return api.GetAttributes(widget) end)
+    if kind == "table" then
+        info("layout " .. label .. " attribute keys " .. keys(result))
+    elseif kind == "string" then
+        local found, seen, count = {}, {}, 0
+        for name in string.gmatch(string.sub(result, 1, 8192), "([%a_][%w_]*)%s*=") do
+            if #name <= 48 and not seen[name] then
+                seen[name] = true
+                found[#found + 1] = name
+                count = count + 1
+                if count >= 48 then break end
+            end
+        end
+        table.sort(found)
+        info("layout " .. label .. " attribute names " .. table.concat(found, " "))
+    else
+        info("layout " .. label .. " GetAttributes=" .. kind)
+    end
+end
+
+local function append_selector_probe(which, enabled, styled, factory)
     if which ~= "pda" and which ~= "station" then
-        info("/chatprobe layout pda|station [select|styled] | status | remove"); return
+        info("/chatprobe layout pda|station [select|styled|factory] | status | remove"); return
     end
     if attached_probe then info("layout remove the existing test first"); return end
     local api = {}
-    for _, name in ipairs({"GetType", "toggle", "Append", "Detach", "Destroy", "Refresh", "Map"}) do
+    for _, name in ipairs({"GetType", "toggle", "Append", "Detach", "Destroy", "Refresh", "Map", "stationtoggle", "GetAttributes"}) do
         local kind, value = read(function() return iup[name] end)
         info("layout iup." .. name .. "=" .. kind)
         if kind == "function" then api[name] = value end
@@ -875,6 +900,13 @@ local function append_selector_probe(which, enabled, styled)
     end
     local selection = selector_layout_state(row)
     if not selection then info("layout native selection not recognized; no changes made"); return end
+    if factory then
+        local native = handle(function() return row[2] end)
+        if native then inspect_toggle_attrs(api, native, "native") end
+        if not api.stationtoggle then
+            info("layout stationtoggle factory unavailable; no append"); return
+        end
+    end
     local style
     if styled then
         style = native_toggle_style(row)
@@ -887,7 +919,7 @@ local function append_selector_probe(which, enabled, styled)
                 attrs[field] = style.off[field]
             end
         end
-        if enabled then
+        if enabled and not factory then
             attrs.action = function(self, state)
                 local probe = attached_probe
                 if probe and probe.enabled and rawequal(self, probe.widget) then
@@ -898,9 +930,20 @@ local function append_selector_probe(which, enabled, styled)
                 end
             end
         end
+        if factory then return api.stationtoggle(attrs) end
         return api.toggle(attrs)
     end)
     if not widget then info("layout toggle construction failed"); return end
+    local _, class = read(function() return api.GetType(widget) end)
+    if class ~= "toggle" then
+        pcall(api.Destroy, widget)
+        info("layout factory returned unexpected widget class; no append"); return
+    end
+    if factory then
+        local action_kind = read(function() return widget.action end)
+        info("layout stationtoggle action=" .. action_kind)
+        inspect_toggle_attrs(api, widget, "factory")
+    end
     local _, active = read(function() return widget.active end)
     local _, value = read(function() return widget.value end)
     if toggle_state(active) ~= (enabled and "on" or "off") or toggle_state(value) ~= "off" then
@@ -908,7 +951,7 @@ local function append_selector_probe(which, enabled, styled)
         info("layout test toggle has unexpected state; no append"); return
     end
     attached_probe = {root = which, row = row, widget = widget, api = api,
-        selection = selection, enabled = enabled, style = style}
+        selection = selection, enabled = enabled, style = style, factory = factory}
     local ok, result = pcall(api.Append, row, widget)
     info("layout append=" .. (ok and type(result) or "failed"))
     if not ok or result == false then
@@ -939,6 +982,9 @@ local function append_selector_probe(which, enabled, styled)
     if enabled then
         selector_style(attached_probe)
         selector_status(attached_probe, "initial")
+        if factory then
+            info("layout factory callback untouched; use layout status to observe selection")
+        end
         info("layout click Probe once, do not type/send chat, reselect a different native channel and remove")
     else info("layout look for disabled Probe; remove it before leaving this screen") end
 end
@@ -955,15 +1001,15 @@ RegisterUserCommand("chatprobe", function(_, args)
             local probe = current_selector_probe()
             if probe then selector_status(probe, "status"); selector_style(probe)
             else info("layout no current probe") end
-        elseif args and args[3] and args[3] ~= "select" and args[3] ~= "styled" then
-            info("/chatprobe layout pda|station [select|styled] | status | remove")
+        elseif args and args[3] and args[3] ~= "select" and args[3] ~= "styled" and args[3] ~= "factory" then
+            info("/chatprobe layout pda|station [select|styled|factory] | status | remove")
         else append_selector_probe(args and args[2],
-            args and (args[3] == "select" or args[3] == "styled"),
-            args and args[3] == "styled") end
+            args and (args[3] == "select" or args[3] == "styled" or args[3] == "factory"),
+            args and args[3] == "styled", args and args[3] == "factory") end
     elseif command == "start" then start()
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|status|remove] [select|styled] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|status|remove] [select|styled|factory] | start | open | stop | report") end
 end)
-info("loaded (phase 9); /chatprobe for help")
+info("loaded (phase 10); /chatprobe for help")

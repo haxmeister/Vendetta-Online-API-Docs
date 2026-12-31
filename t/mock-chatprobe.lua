@@ -444,5 +444,46 @@ assert(own_widget.image == "native-unchecked-image")
 run("layout", "remove")
 assert(detached == 3 and destroyed == 3 and refreshed == 6)
 assert(selector_row[6] == nil and selector_row[5].image == "native-checked-image")
+-- Phase 10: use the historical game-specific factory only if exposed.
+-- A factory must supply its own appearance and callback without copying
+-- or replacing any native destination callback.
+mock.iup.GetAttributes = function(w)
+    assert(w == selector_row[2] or w == own_widget)
+    return 'FONT="private-font-value",IMAGE="private-image-value",TITLE="private-title-value"'
+end
+run("layout", "pda", "factory")
+contains("layout stationtoggle factory unavailable; no append")
+contains("layout native attribute names FONT IMAGE TITLE")
+assert(created == 3 and appended == 3)
+local factory_action = function() error("probe must not invoke factory callback") end
+mock.iup.stationtoggle = function(attrs)
+    assert(attrs.title == "Probe" and attrs.active == "YES" and attrs.value == "OFF")
+    assert(attrs.action == nil and attrs.image == nil and attrs.font == nil)
+    attrs.action = factory_action
+    created = created + 1
+    own_widget = guard(attrs)
+    classes[own_widget] = "toggle"
+    return own_widget
+end
+run("layout", "pda", "factory")
+contains("layout stationtoggle action=function")
+contains("layout factory attribute names FONT IMAGE TITLE")
+contains("layout factory callback untouched")
+absent("private-font-value")
+absent("private-image-value")
+absent("private-title-value")
+assert(created == 4 and appended == 4)
+assert(own_widget.action == factory_action)
+selector_row[5].value = "OFF"
+own_widget.value = "ON"
+run("layout", "status")
+contains("layout status probe=on native=none")
+run("layout", "remove")
+assert(destroyed == 3)
+selector_row[5].value = "ON"
+own_widget.value = "OFF"
+run("layout", "remove")
+assert(detached == 4 and destroyed == 4 and refreshed == 8)
+assert(selector_row[6] == nil and selector_row[5].action == selection_callback)
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

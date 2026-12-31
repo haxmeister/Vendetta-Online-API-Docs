@@ -9,7 +9,9 @@ Phase 6 verified the native destination-selector structure and checkbox
 state reads on the PDA and station screens. Phase 7 verified adding and removing one disabled native station toggle.
 Phase 8 verified enabled test-toggle selection, found native styling differences,
 and encountered an incomplete native reselection during cleanup. Phase 9
-tests reuse of exposed appearance references on the test toggle only.
+tested reuse of exposed appearance references on the test toggle only;
+the user confirmed matching initial appearance, but no visible checked state.
+Phase 10 tries the game's historical stationtoggle factory.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -626,6 +628,49 @@ The mock confirms that an unverified image prevents append, the
 per-state reference is applied only to the test widget, and native
 sizes, native callbacks and routing remain untouched. Live rendering,
 reselection and safe native chat routing remain unverified.
+
+### Phase 9 live findings — December 30, 2026
+
+The user reports that the styled test toggle now looks like the
+existing toggles, but its appearance does not change when clicked.
+All four borrowed attributes matched, and each had the same value on
+the selected and unselected native toggles. The callback logs showed
+Probe becoming on with no selected native toggle, and off when Channel
+or Sector was selected. Native reselection therefore worked in this
+test; the final log ends with Probe on, without a successful removal.
+
+The user's saved Racecar archive, specifically the historical
+[function list](https://www.vo-wiki.com/racecar2/index.php/List_of_IUP_functions),
+lists a game-specific `iup.stationtoggle` constructor as distinct from
+generic `iup.toggle`. It also lists `iup.GetAttributes`. The list is
+historical (2008); neither API's current availability is established
+by that source.
+
+## Phase 10: game-provided stationtoggle factory
+
+Restart or safely remove any earlier test. While docked, run:
+
+~~~text
+/chatprobe layout station factory
+~~~
+
+The test checks whether ordinary plugin Lua exposes
+`iup.stationtoggle`. If available, it tries the normal Lua
+constructor-table convention with title Probe, active YES and value
+OFF. It does not pass or replace an action callback, or supply an
+image, font, or other styling. The constructor must return an active
+unchecked toggle before the probe will append it. The exposed
+GetAttributes API, if available, provides a bounded diagnostic of
+attribute *names* on the native and newly created toggle; raw values
+are not published. The mock confirms absence of the factory is a
+no-append condition and a factory-supplied action is left untouched.
+
+Compare the appearance before and after clicking Probe. If needed,
+use `/chatprobe layout status` **from the game console**, not the chat
+input, to report its logical state. Do not send chat while Probe is
+selected. Click a native destination and remove with
+`/chatprobe layout remove`. If removal fails, restart the game.
+No native message routing is established by this experiment.
 
 ## Report results
 
