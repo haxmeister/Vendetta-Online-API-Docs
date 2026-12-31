@@ -1,5 +1,5 @@
--- Standalone VO target UI research probe (third live test).
--- Snapshot is read-only. Only explicit add/remove commands modify the UI.
+-- Standalone VO target UI research probe (fourth live test).
+-- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
 end
@@ -144,6 +144,12 @@ end
 -- The visual experiment owns one label. Never mutate native attributes,
 -- hook native callbacks, or use handles from a replaced HUD.
 local owned
+local last_result = "none"
+
+local function outcome(message)
+    last_result = message
+    log(message)
+end
 
 local function call(fn, ...)
     local ok, result = pcall(fn, ...)
@@ -232,34 +238,90 @@ local function attached(r)
         and parent(r.api, r.label, "vbox") == r.panel
 end
 
+-- Compact status goes through VO's normal chat print path, independent
+-- of whether the currently uploaded errors log is being updated.
+local function ownership(r)
+    if not unchanged(r) then return "HUD changed" end
+    local sixth = at(r.panel, 6)
+    if sixth == nil then return "sixth absent" end
+    if sixth ~= r.label then return "sixth different" end
+    if at(r.panel, 7) ~= nil then return "seventh present" end
+    if parent(r.api, r.label, "vbox") ~= r.panel then return "parent mismatch" end
+    return "attached"
+end
+
+local function status()
+    local r = owned
+    local state = r and ownership(r) or "not tracked"
+    if not r then
+        local api = visual_api()
+        local current = api and layout(api)
+        if current then
+            state = state .. (at(current.panel, 6) == nil and "; sixth absent" or "; sixth present")
+        end
+    end
+    local visible = state == "attached"
+        and layout_value(read(function() return r.label.visible end)) or "?"
+    log("status: " .. state .. "; visible=" .. visible .. "; last=" .. last_result)
+end
+
+local function visibility(value)
+    local r = owned
+    if not r or ownership(r) ~= "attached" then
+        outcome("Cannot change visibility: owned label not verified")
+        return
+    end
+    -- This is a visual test only, not structural removal. Do not
+    -- change the size, visibility, or title of any native widget.
+    local set = call(function() r.label.visible = value end)
+    local refreshed = call(r.api.Refresh, r.panel)
+    local actual = ownership(r) == "attached" and read(function() return r.label.visible end)
+    if not set or actual ~= value or not refreshed or ownership(r) ~= "attached" then
+        outcome("Visibility change not verified; read=" .. layout_value(actual))
+        return
+    end
+    dimensions(r, "after visibility change")
+    outcome("Owned label visible=" .. value .. "; still attached")
+end
+
 local function remove_row()
     local r = owned
-    if not r then log("No test label is installed"); return end
-    if not attached(r) then
-        log("HUD or test row changed; no handles touched. Reload the interface to reset.")
+    if not r then outcome("No test label is installed"); return end
+    local state = ownership(r)
+    if state ~= "attached" then
+        outcome("Remove refused: " .. state .. "; no handles touched")
         return
     end
     local api = r.api
-    if not call(api.Detach, r.label) then
-        log("Detach failed; reload the interface to reset")
-        return
-    end
+    log("remove: attachment verified; calling Detach")
+    local detached = call(api.Detach, r.label)
     local ok, p = pcall(api.GetParent, r.label)
-    if not ok or p ~= nil or not unchanged(r) or at(r.panel, 6) ~= nil then
-        log("Detach could not be verified; reload the interface to reset")
+    local stable = unchanged(r)
+    local sixth = stable and at(r.panel, 6) or nil
+    local parent_state = not ok and "error" or p == r.panel and "panel" or type(p)
+    local sixth_state = not stable and "unknown" or sixth == nil and "absent"
+        or sixth == r.label and "owned" or "other"
+    local report = "detach=" .. (detached and "ok" or "failed")
+        .. " parent=" .. parent_state .. " sixth=" .. sixth_state
+    log("remove: " .. report)
+    -- Preserve the v3 safety rule. Do not destroy a handle unless
+    -- the original five rows and the detached parent are verified.
+    if not detached or not ok or p ~= nil or not stable or sixth ~= nil then
+        outcome("Remove stopped: " .. report)
         return
     end
+    log("remove: calling Destroy")
     if not call(api.Destroy, r.label) then
-        log("Destroy failed; reload the interface to reset")
+        outcome("Destroy failed; reload interface to reset")
         return
     end
     owned = nil
     if not call(api.Refresh, r.panel) or not unchanged(r) or at(r.panel, 6) ~= nil then
-        log("Removed label, but layout refresh could not be verified; reload the interface")
+        outcome("Removed label, but layout refresh could not be verified")
         return
     end
     dimensions(r, "after removal")
-    log("Test label removed; five native rows verified")
+    outcome("Test label removed; five native rows verified")
 end
 
 local function add_row()
@@ -307,7 +369,7 @@ local function add_row()
     dimensions(r, "after append")
     log("Test label raster=" .. layout_value(read(function() return w.rastersize end))
         .. " visible=" .. layout_value(read(function() return w.visible end)))
-    log("Test label appended; five native rows unchanged. Check for clipping; /targetprobe remove")
+    outcome("Test label appended; five native rows unchanged")
 end
 
 RegisterUserCommand("targetprobe", function(_, args)
@@ -315,11 +377,14 @@ RegisterUserCommand("targetprobe", function(_, args)
     local fn = snapshot
     if action == "add" then fn = add_row
     elseif action == "remove" then fn = remove_row
+    elseif action == "status" then fn = status
+    elseif action == "hide" then fn = function() visibility("NO") end
+    elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|remove]")
+        log("Usage: /targetprobe [snapshot|add|remove|status|hide|show]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v3 loaded; /targetprobe [snapshot|add|remove]")
+log("visual probe v4 loaded; /targetprobe [snapshot|add|remove|status|hide|show]")

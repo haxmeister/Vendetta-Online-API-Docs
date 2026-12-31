@@ -100,7 +100,7 @@ is clipped, remove it and investigate sizing separately.
 The visual experiment is kept separate from production Skynet and from the
 standings cache until the basic layout is verified.
 
-## Visual probe v3 (awaiting live test)
+## Visual probe v3 (live test)
 
 The test is manual: /targetprobe add appends one plugin-owned native IUP
 label to the verified five-row flight HUD; /targetprobe remove detaches and
@@ -115,8 +115,32 @@ after the changes. If the row is clipped, remove it rather than resizing
 the native frame in this test.
 
 Local mocks passed, including the exact layout, duplicate prevention,
-successful removal, map failure rollback, and HUD replacement. Live
-attachment and removal are not yet verified.
+successful removal, map failure rollback, and HUD replacement.
+
+A live screenshot confirmed the appended cyan label was visible below the
+ship row, without visible overlap with other native information. The user
+reported that /targetprobe remove left the label visible. The supplied
+follow-up logs ended at startup and did not contain TargetProbe messages.
+The live detach, destroy and refresh results are therefore unverified;
+do not assume removal succeeded or identify a particular cause yet.
+
+## Visual probe v4: isolate the removal failure
+
+A compact /targetprobe status command reports whether the tracked label is
+still attached and visible, and the last operation result. Removal now
+reports the Detach call result, the label's parent state and the sixth
+child state. The v3 safety rule is unchanged: never destroy unless the
+original five rows and successful detachment have been verified.
+
+The new /targetprobe hide and /targetprobe show commands change only the
+verified, plugin-owned label's visibility and refresh its parent. They
+are a separate visual test, not structural removal; whether hiding
+reclaims layout space in VO is unknown. Use this to learn whether a row
+can be attached once and hidden or shown as target information changes.
+
+Mocks passed for hide/show, status, a Detach call that leaves the widget
+attached, the earlier tests, and preservation of all native rows. Actual
+v4 results remain unverified.
 
 ## Separate target interaction window
 

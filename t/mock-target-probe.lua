@@ -12,7 +12,7 @@ local function widget(kind, title, ...)
     local original = debug.getmetatable(w)
     handles[#handles + 1] = {w, original}
     attrs[w] = data
-    debug.setmetatable(w, {__index = data})
+    debug.setmetatable(w, {__index = data, __newindex = data})
     for _, child in ipairs(data) do attrs[child].parent = w end
     return w
 end
@@ -214,6 +214,39 @@ assert(#changes == count and panel[6], "must not detach stale handles")
 assert(output():find("no handles touched", 1, true))
 assert(factory_calls == 0 and invalid_calls == 0)
 assert(not output():find("unexpected error", 1, true))
+
+-- Hide/show retains the owned widget and never changes native rows.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+install(env)
+run("add")
+test_label = panel[6]
+run("hide")
+assert(panel[6] == test_label and test_label.visible == "NO")
+run("status")
+assert(output():find("status: attached; visible=NO", 1, true))
+run("show")
+assert(panel[6] == test_label and test_label.visible == "YES")
+check_rows(panel, rows)
+run("remove")
+assert(panel[6] == nil)
+
+-- Diagnose an apparent successful Detach that leaves the label attached.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.iup.Detach = function(w) native(w); changes[#changes + 1] = "detach-noop" end
+install(env)
+run("add")
+test_label = panel[6]
+run("remove")
+assert(panel[6] == test_label and not attrs[test_label].destroyed)
+run("status")
+assert(output():find("detach=ok parent=panel sixth=owned", 1, true))
+assert(output():find("status: attached", 1, true))
+run("hide")
+assert(test_label.visible == "NO")
+check_rows(panel, rows)
+assert(invalid_calls == 0)
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

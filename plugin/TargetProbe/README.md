@@ -4,7 +4,7 @@ This is a standalone plugin for studying the native target information
 UI. It is not part of Skynet and does not need a Skynet login, TCP, RmlUi
 or privileged Lua.
 
-The first two live captures are documented in
+The live captures are documented in
 [the research notes](../../docs/research/2026-12-31-native-target-panel.md).
 
 ## Install or update
@@ -19,33 +19,38 @@ cp plugin/TargetProbe/main.lua "$HOME/.vendetta/plugins/TargetProbe/main.lua"
 Adjust the plugin directory if your installation uses another path.
 Reload the game interface or restart the game.
 
-## Third live test: add and remove one label
+## Fourth live test: diagnose removal
 
-In a safe area in space, select a target and run:
+The first visual test showed that the test label fits the native HUD,
+but the user reported that it did not disappear when removed.
+
+Reload the interface before installing another row. In a safe area in
+space, select a target and run:
 
 ```text
 /targetprobe add
+/targetprobe status
+/targetprobe hide
 ```
 
-The probe checks the five native target rows before attaching a new label
-that says "Skynet: Test label". It does not edit the native rows, change
-the frame size or use any Skynet data.
-
-Check if the new row is visible, if it overlaps existing text, and if the
-native target panel is still working. Send a screenshot if possible.
-
-Remove the test label before changing screens, docking or reloading:
+Check whether the label vanishes and whether its space is reclaimed.
+Then run:
 
 ```text
+/targetprobe show
 /targetprobe remove
+/targetprobe status
 ```
 
-If the new label is clipped or does not fit, remove it and send the log.
-Do not adjust the native frame manually during this test.
+Send the short TargetProbe status and remove messages from game chat
+(a screenshot works). The new messages distinguish an unchanged
+attachment, a detached label, and a layout refresh problem. The
+errors log has not reliably captured recent game messages.
 
-The probe refuses unfamiliar layouts and avoids touching obsolete HUD
-handles if the game rebuilds the interface. If it reports a failed or
-uncertain removal, reload the interface rather than retrying edits.
+Hide/show only changes the test label's visibility; it does not
+detach it. No native row, frame size, callback or Skynet data is
+changed. If structural removal cannot be verified, reload the game
+interface instead of forcing a destroy.
 
 ## Read-only snapshot
 
@@ -74,5 +79,6 @@ texlua t/mock-target-probe.lua
 ```
 
 This tests snapshots, userdata guards, verified layout matching, add/remove,
-duplicate prevention, rollback on map failure and stale-handle detection.
+duplicate prevention, rollback on map failure, stale-handle detection,
+hide/show, and an apparent successful Detach that does not remove the row.
 It cannot confirm behavior in a live game client.
