@@ -1,6 +1,6 @@
 # ProcessEvent
 
-**Status:** Historical Racecar API Index2 listing; call behavior not verified.
+**Status:** Live direct activation of ACTIVATE_CHAT_USER verified on December 30, 2026. Other call signatures and return values remain unverified by this experiment.
 
 The [November 2026 function-name survey](../research/2026-11-08-full-function-survey.md) checks name accessibility but **does not invoke this function or verify its signature**.
 
@@ -18,6 +18,27 @@ Processes various events. Trigger a with RegisterEvent defined event.
 
 - eventtype eventtype
 - ... variable number of arguments depending on event.
+
+## Live observation
+
+The ordinary plugin Lua call below was tested from a timer callback,
+after a preceding command input closed:
+
+~~~lua
+ProcessEvent("ACTIVATE_CHAT_USER", "chatprobe_input")
+~~~
+
+The event opened the native editor with the registered local command
+label. Submitting the fixed test text reached that local command's
+handler. Two color-prefixed local destinations were also activated and
+received separate callbacks.
+
+The probe observed the event and successful local routing; it did not
+establish a general authorization model or exact return signature for
+ProcessEvent. No native incoming or submission events were synthesized.
+
+See [native chat research](../research/native-chat.md) and
+[ACTIVATE_CHAT_USER](../events/ACTIVATE_CHAT_USER.md).
 
 ## Evidence and limitations
 

@@ -1,9 +1,9 @@
 # Native chat research
 
-**Status:** Phase 3 verified direct activation and routing to a local
-command from ordinary plugin Lua. The native chat editor, focus and action
-callback are shared with the game's other chat modes. Phase 4 investigates
-distinct colored prompts and independently bindable opener commands.
+**Status:** Phase 3 verified direct activation and exact text routing to a
+local command from ordinary plugin Lua. Phase 4 verified distinct colored
+native prompts and separate local destination callbacks. Exact colored-test
+fixture matching and key binding/menu behavior remain to be confirmed.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -104,6 +104,44 @@ without the prompt command, constructing a replacement widget, changing
 game controls, or requiring privileged Lua. It does not prove that VO's
 settings menu can show plugin-specific channels or that the native VO
 server can carry such channels (Skynet supplies its own transport).
+
+## Phase 4 findings — December 30, 2026 (local time)
+
+The fifth live log contains 47 events and no dropped records. Both
+color-coded destination commands and both plain opener commands
+registered successfully. The plain openers appeared in the user command
+registry. Direct ACTIVATE_CHAT_USER calls opened both colored labels in
+the native editor, with the same focused handle and observed action
+callback. The researcher confirmed that both labels visibly appeared
+colored.
+
+The trace contains these distinct local destination callbacks:
+
+~~~text
+colored_destination=alliance
+after ACTIVATE_CHAT_USER ... label=probe-alliance(color)/probe-alliance(color)
+colored local callback channel=alliance fixture=not-matched
+colored_destination=public
+after ACTIVATE_CHAT_USER ... label=probe-public(color)/probe-public(color)
+colored local callback channel=public fixture=not-matched
+~~~
+
+The two destinations routed to their own callbacks. However, the
+fixture comparisons did not match the expected literal tokens, and the
+probe deliberately did not record arbitrary submitted text. Thus the
+colored destination test confirms separate callback routing and
+appearance, but not the exact submitted text or its argument layout.
+Phase 3 already verified exact text through an uncolored local command.
+
+The read-only description lookup returned a string for say_channel,
+but nil for say_guild and both plugin opener names. This does not prove
+whether custom commands appear in the controls menu. No existing key
+binding or description was changed, and no manual binding was tested
+in this trace.
+
+See also [ACTIVATE_CHAT_USER](../events/ACTIVATE_CHAT_USER.md),
+[ProcessEvent](../functions/ProcessEvent.md), and
+[GeneralChatPanel](../tables/GeneralChatPanel.md).
 
 ## 1. Inspect exposed objects and commands
 

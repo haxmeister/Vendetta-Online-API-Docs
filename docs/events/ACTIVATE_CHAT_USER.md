@@ -1,18 +1,33 @@
 # ACTIVATE_CHAT_USER
 
-**Status:** Historical event name; no callback observations recorded yet.
+**Status:** Observed and invoked successfully from ordinary plugin Lua
+on December 30, 2026, using ChatProbe.
 
 ## Arguments
 
-**Not yet observed.** No live callback has been captured, so the argument count, Lua types, meanings, and example values are all **unknown**.
+**Observed:** one string containing the registered local command name.
 
-To investigate this historical candidate, use the event watcher while performing the relevant in-game action:
+For the controlled command `chatprobe_input`, the native
+`/prompt chatprobe_input` command produced the exact string
+`chatprobe_input` with no trailing spaces.
 
-~~~text
-/apidocs watch ACTIVATE_CHAT_USER
-~~~
+The public Lua function `ProcessEvent("ACTIVATE_CHAT_USER", "chatprobe_input")`
+also opened the game's native chat editor. The editor gained focus,
+displayed the local command label and delivered the fixed test text
+to its registered Lua command handler on submission. This was tested
+from a timer callback after the previous command input closed.
+
+Separate color-prefixed local command names also opened the native
+editor, displayed distinct colored labels, and routed submission to
+their separate command handlers. Exact input fixture matching for the
+colored tests remains unverified.
+
+The event is observable by `RegisterEvent`. The game may run its
+handler before or after another observer, so callback-time visibility
+should not be treated as the final editor state.
 
 ## Sources
 
-- [Historical event candidates](../../plugin/APIProbe/events.lua) (compiled from the March 2024 `Eventtype` reference).
-
+- [Native chat research, phases 2–4](../research/native-chat.md).
+- [Historical event candidates](../../plugin/APIProbe/events.lua)
+  (compiled from the March 2024 Eventtype reference).
