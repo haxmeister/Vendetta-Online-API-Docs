@@ -3,6 +3,7 @@ local printed, watchers, handlers = {}, {}, {}
 local registry_calls = 0
 local timers, focused = {}, nil
 local sent, writes, forbidden_reads = 0, 0, 0
+local activation_available, direct_calls = false, 0
 local function guard(t)
     return setmetatable(t, {
         __index = function(_, name)
@@ -37,7 +38,13 @@ local mock = {
     chatreceiver = {OnEvent = function() end},
     command_pretty_names = {say_channel = "private description"},
     SendChat = function() sent = sent + 1; error("chat sent") end,
-    ProcessEvent = function() sent = sent + 1; error("event synthesized") end,
+    ProcessEvent = function(event, arg)
+        assert(event == "ACTIVATE_CHAT_USER" and arg == "chatprobe_input ",
+            "only the observed local fixture is allowed")
+        direct_calls = direct_calls + 1
+        label.title = "chatprobe_input:"
+        watchers[event]:OnEvent(event, arg)
+    end,
     gkinterface = {
         GKProcessCommand = function() sent = sent + 1; error("command executed") end,
         GetBindsForCommand = function() error("unexpected call") end,
@@ -55,7 +62,7 @@ local mock = {
     end,
     RegisterEvent = function(observer, name)
         assert(not watchers[name], "duplicate subscription")
-        if name == "ACTIVATE_CHAT_USER" then error("event unavailable") end
+        if name == "ACTIVATE_CHAT_USER" and not activation_available then error("event unavailable") end
         watchers[name] = observer
     end,
     UnregisterEvent = function(observer, name)
@@ -83,7 +90,7 @@ else
     chunk = assert(loadfile(path, "t", env))
 end
 chunk()
-assert(handlers.chatprobe)
+assert(handlers.chatprobe and handlers.chatprobe_input)
 assert(next(watchers) == nil and registry_calls == 0, "not opt-in")
 local function run(command)
     handlers.chatprobe("chatprobe", command and {command} or nil)
@@ -167,5 +174,50 @@ pending.fn()
 run("stop")
 contains("trace begin; events=0 dropped=0")
 assert(next(watchers) == nil, "unload left subscriptions")
+-- Phase 3: record an actual baseline activation and the exact local
+-- fixture callback before the direct activation can run.
+activation_available = true
+run("start")
+run("open")
+assert(direct_calls == 0)
+fire("ACTIVATE_CHAT_USER", "private prompt argument")
+handlers.chatprobe_input(nil, {"chatprobe-test"})
+run("open")
+assert(direct_calls == 0, "unknown prompt must not permit direct activation")
+label.title = "\12737c8abchatprobe_input:"
+fire("ACTIVATE_CHAT_USER", "chatprobe_input ")
+handlers.chatprobe_input(nil, {"secret typed text"})
+run("open")
+assert(direct_calls == 0, "unexpected text must not permit direct activation")
+handlers.chatprobe_input(nil, {"chatprobe-test"})
+run("open")
+local direct_timer = timers[#timers]
+assert(direct_timer.pending and direct_calls == 0)
+direct_timer.pending = false
+direct_timer.fn()
+assert(direct_calls == 1)
+handlers.chatprobe_input(nil, {"chatprobe-test"})
+run("open")
+assert(direct_calls == 1)
+run("stop")
+contains("probe_argument=match trailing_spaces=1 source=baseline")
+contains("local test callback fixture=match source=baseline")
+contains("direct activation request")
+contains("probe_argument=match trailing_spaces=1 source=direct")
+contains("direct activation call=returned")
+contains("local test callback fixture=match source=direct")
+absent("private prompt argument")
+absent("secret typed text")
+-- Stop must also cancel a delayed direct activation, including callbacks
+-- delivered late by the game.
+run("start")
+fire("ACTIVATE_CHAT_USER", "chatprobe_input ")
+handlers.chatprobe_input(nil, {"chatprobe-test"})
+run("open")
+local cancelled = timers[#timers]
+run("stop")
+assert(not cancelled.pending)
+cancelled.fn()
+assert(direct_calls == 1)
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

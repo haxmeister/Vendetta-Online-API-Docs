@@ -1,5 +1,7 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
 -- key bindings, UI writes, or privileged API calls. Do not log chat text.
+-- Phase 3 can explicitly activate the native editor for one local test command
+-- through the observed activation event, never for a real chat destination.
 local function info(message)
     -- Avoid oversized lines in the game console. Prefer a word boundary.
     while #message > 180 do
@@ -236,6 +238,7 @@ local function label_kind(label)
     if kind ~= "string" then return kind end
     local plain = string.lower((string.gsub(title, "\127%x%x%x%x%x%x", "")))
     if string.match(plain, "^%s*$") then return "blank" end
+    if string.match(plain, "^%s*chatprobe_input%f[%W]") then return "probe" end
     for _, word in ipairs({"channel", "guild", "group", "sector", "mission",
             "station", "private", "public", "alliance", "echo", "say", "chat"}) do
         if string.match(plain, "^%s*" .. word .. "%f[%W]") then return word end
@@ -288,36 +291,51 @@ local watching, trace, dropped, running = {}, {}, 0, false
 local observer = {}
 local pending, sample_count = {}, 0
 local MAX_SAMPLES = 16
+local TEST_COMMAND, TEST_TEXT = "chatprobe_input", "chatprobe-test"
+local baseline_argument, baseline_passed, direct_attempted, direct_fired
 local function append(line)
     if #trace >= MAX_EVENTS then dropped = dropped + 1; return end
     trace[#trace + 1] = line
 end
 
-local function delayed_sample(event)
-    if sample_count >= MAX_SAMPLES then return end
-    sample_count = sample_count + 1
+local function later(callback)
     local ok, timer = pcall(function() return Timer() end)
-    if not ok or not timer then
-        append("after " .. event .. " timer unavailable")
-        return
-    end
+    if not ok or not timer then return false end
     local token = {}
     pending[token] = timer
     local armed, result = pcall(function()
         return timer:SetTimeout(120, function()
             if not running or pending[token] ~= timer then return end
             pending[token] = nil
-            append("after " .. event .. " " .. editor_state())
+            callback()
         end)
     end)
     if not armed or result == false then
         pending[token] = nil
+        return false
+    end
+    return true
+end
+
+local function delayed_sample(event)
+    if sample_count >= MAX_SAMPLES then return end
+    sample_count = sample_count + 1
+    if not later(function()
+        append("after " .. event .. " " .. editor_state())
+    end) then
         append("after " .. event .. " timer unavailable")
     end
 end
 
--- Do not print while observing: print can itself cause chat events. Avoid
--- reading any argument values except the previously observed numeric command ID.
+-- Only recognize the deliberately created test command and optional
+-- trailing ASCII spaces. Never store or print unknown prompt arguments.
+local function fixture_argument(value)
+    return type(value) == "string" and #value <= #TEST_COMMAND + 4
+        and string.match(value, "^" .. TEST_COMMAND .. " *$") ~= nil
+end
+
+-- Do not print while observing: print can itself cause chat events.
+-- Except the numeric command ID, all arbitrary arguments remain type-only.
 function observer:OnEvent(event, ...)
     if not running or not watching[event] then return end
     if #trace >= MAX_EVENTS then
@@ -332,6 +350,12 @@ function observer:OnEvent(event, ...)
     if count > 12 then line = line .. ",..." end
     if event == "COMMAND" and type((...)) == "number" then
         line = line .. " command_id=" .. (...)
+    end
+    if event == "ACTIVATE_CHAT_USER" and count == 1 and fixture_argument((...)) then
+        local arg = (...)
+        if not direct_attempted then baseline_argument = arg end
+        line = line .. " probe_argument=match trailing_spaces=" .. (#arg - #TEST_COMMAND)
+            .. " source=" .. (direct_fired and "direct" or "baseline")
     end
     local activation = string.match(event, "^ACTIVATE_CHAT_")
     if activation or event == "CHAT_DONE" or event == "CHAT_CANCELLED" then
@@ -363,6 +387,7 @@ local function start()
     if running then info("already watching; stop first"); return end
     trace, dropped = {}, 0
     callback_ids, callback_count, sample_count = {}, 0, 0
+    baseline_argument, baseline_passed, direct_attempted, direct_fired = nil, false, false, false
     local available, failed = {}, {}
     for _, name in ipairs(event_names) do
         if not watching[name] then
@@ -396,14 +421,50 @@ function observer:OnEvent(event, ...)
     end
 end
 
+-- This local test command intentionally has no transport and never sends
+-- a message. Only the fixed fixture is acknowledged; arbitrary input is
+-- discarded without logging it.
+RegisterUserCommand(TEST_COMMAND, function(_, args)
+    if not running then return end
+    local matched = type(args) == "table" and args[1] == TEST_TEXT and args[2] == nil
+    if matched and baseline_argument and not direct_attempted then baseline_passed = true end
+    append("local test callback fixture=" .. (matched and "match" or "not-matched")
+        .. " source=" .. (direct_fired and "direct" or "baseline"))
+end)
+
+local function open_direct()
+    if not running then info("start a trace first"); return end
+    if direct_attempted then info("direct test already attempted; start a new trace"); return end
+    if not baseline_argument or not baseline_passed then
+        info("first use /prompt chatprobe_input and submit chatprobe-test")
+        return
+    end
+    local arg = baseline_argument
+    if not fixture_argument(arg) then return end
+    direct_attempted = true
+    append("direct activation scheduled")
+    -- Let the game's normal chat command finish closing before opening
+    -- the editor. Reuse only the known, successfully tested local prompt.
+    if not later(function()
+        direct_fired = true
+        append("direct activation request")
+        local ok, result = pcall(function() return ProcessEvent("ACTIVATE_CHAT_USER", arg) end)
+        append("direct activation call=" .. ((ok and result ~= false) and "returned" or "failed"))
+    end) then
+        append("direct activation timer unavailable")
+        direct_attempted = false
+    end
+end
+
 RegisterUserCommand("chatprobe", function(_, args)
     local command = args and args[1]
     if command == "scan" then scan()
     elseif command == "widgets" then inspect_widgets()
     elseif command == "commands" then commands()
     elseif command == "start" then start()
+    elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | start | stop | report") end
+    else info("/chatprobe scan | widgets | commands | start | open | stop | report") end
 end)
-info("loaded (phase 2); /chatprobe for help")
+info("loaded (phase 3); /chatprobe for help")

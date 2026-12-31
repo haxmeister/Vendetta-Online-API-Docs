@@ -1,8 +1,9 @@
 # Native chat research
 
-**Status:** Phase 1 confirmed access to named native chat controls and
-activation events. Phase 2 is ready for live testing. No native chat
-extension or custom destination has been verified yet.
+**Status:** Phase 2 confirmed that native channels and the `prompt`
+command use the same native chat editor and callback. Phase 3 tests
+direct activation from ordinary plugin Lua with a harmless local command.
+Direct activation and custom destination routing remain unverified.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -53,6 +54,27 @@ entries with no recognized names in its first-level shape.
 
 These observations come from the two live logs supplied by the
 researcher; neither log contains proof of an extensible destination API.
+
+## Phase 2 findings — December 30, 2026
+
+The third live log contains two traces. Native group, guild and channel
+chat each made the named editor visible, active and focused. The HUD and
+general chat entry handles compared equal. The observed action callback
+was the same function for every activation within a trace. The editor
+label changed to group, guild or channel, and became blank at CHAT_DONE.
+
+The controlled `/prompt echo` test generated `ACTIVATE_CHAT_USER` with
+one string argument, followed by COMMAND ID 19. It opened exactly the
+same named editor, with the same action callback and an echo label.
+The 120 ms samples confirmed the active state. CHAT_CANCELLED occurred
+while the echo label and editor were still visible, so an event's
+observer-time state is not necessarily the post-handler state.
+
+No widget replacement is needed to get native editor appearance and
+focus. The remaining question is whether a plugin can activate the
+editor directly for a registered local command without using the
+`prompt` command. The argument's exact contents were not recorded in
+Phase 2, and no entered test message was submitted then.
 
 ## 1. Inspect exposed objects and commands
 
@@ -124,7 +146,7 @@ activation, and again after 120 ms, it samples:
   function objects within this trace, not their source, address or
   behavior.
 
-No UI property is changed, and no callback is invoked. The delayed
+The observer changes no UI property, and invokes no widget callback. The delayed
 sample is bounded to 16 activations, canceled when recording stops,
 and only runs if the standard Timer API is available. If unavailable,
 the synchronous observation remains. A callback or timer observation
@@ -132,8 +154,68 @@ is not proof of a valid extension point.
 
 The trace is local, capped at 80 events. The start and stop commands
 themselves can contribute chat/command events. `/chatprobe report`
-prints the most recent trace again. No messages or command arguments
-are recorded. Capture stops on logout or interface unload.
+prints the most recent trace again. No arbitrary messages or command
+arguments are recorded. Phase 3 only identifies the fixed test fixture.
+Capture stops on logout or interface unload.
+
+## 3. Test direct activation
+
+This test is deliberately limited to a new local command,
+`chatprobe_input`, which has no network transport. It discards everything
+except recording whether the typed text matched a fixed, harmless token.
+No actual public or alliance chat messages are sent by ChatProbe.
+
+In space, start a fresh trace:
+
+~~~text
+/chatprobe start
+/prompt chatprobe_input
+~~~
+
+Wait for the prompt. If it clearly displays the expected
+`chatprobe_input` label, type exactly the following (without a slash)
+and press Enter:
+
+~~~text
+chatprobe-test
+~~~
+
+If the label is not correct, cancel instead. The token is harmless,
+but do not enter private information during these tests.
+
+Now run:
+
+~~~text
+/chatprobe open
+~~~
+
+The probe requires a recognized `ACTIVATE_CHAT_USER` argument for the
+baseline test command and a successful local fixture callback in this
+trace. It then waits 120 ms for the command input to close and calls
+the accessible `ProcessEvent("ACTIVATE_CHAT_USER", argument)` with
+only the exact known test-command string (including any observed
+trailing ASCII spaces). It never calls the chat sender or alters an
+editor callback. If a matching local prompt opens, enter the same
+harmless token again. Otherwise cancel.
+
+~~~text
+/chatprobe stop
+~~~
+
+Look for these records:
+
+- `probe_argument=match ... source=baseline`
+- `local test callback fixture=match source=baseline`
+- `direct activation request`
+- `probe_argument=match ... source=direct`
+- `direct activation call=returned`
+- `local test callback fixture=match source=direct`
+
+A returned activation call alone does not establish routing. The final
+local callback is essential. If available, compare the native editor,
+focus and callback fields in both traces. Do not submit confidential
+messages. The direct test runs at most once per trace and pending timers
+are canceled when the trace stops.
 
 ## Report results
 
@@ -145,10 +227,10 @@ names may vary across installations.
 
 We will compare the output with historical Racecar references and
 prior live observations, then decide what narrowly scoped test is
-needed next. A second phase may investigate invoking a public chat
-activation API or installing a new destination, but only if the first
-phase finds an exposed, legitimate entry point. Do not use fake native
-chat events to intercept or relay messages.
+needed next. The only active experiment invokes the observed activation
+event with a known local test command. Do not synthesize native incoming
+or submission events to intercept or relay messages, and do not bypass
+the plugin sandbox.
 
 ## Local mock test
 
@@ -161,4 +243,6 @@ lua5.4 t/mock-chatprobe.lua
 
 The mock simulates accessible and inaccessible globals, widget reads,
 command enumeration, event registration, cancellation, redaction,
-bounded collection and cleanup. It does not establish behavior in VO.
+bounded collection, cleanup, safe fixture matching, direct activation
+gating and canceled activation timers. It does not establish behavior
+in VO.
