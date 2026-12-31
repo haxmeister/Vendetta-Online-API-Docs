@@ -1,6 +1,7 @@
 -- Run from repository root with lua5.1 or lua5.4 (texlua also works).
 local printed, watchers, handlers = {}, {}, {}
 local registry_calls = 0
+local timers, focused = {}, nil
 local sent, writes, forbidden_reads = 0, 0, 0
 local function guard(t)
     return setmetatable(t, {
@@ -14,10 +15,24 @@ local function guard(t)
     })
 end
 local entry = guard({action = function() sent = sent + 1 end, visible = "YES"})
-local root = guard({chatframe = {{{{false, entry}}}}, chatcontainer = guard({vbox = {}})})
+local label = guard({title = "\12737c8abChannel 100:"})
+local root = guard({chatframe = {{{{false, entry}}}},
+    chatcontainer = guard({vbox = {}, chatentry = entry, chattitle = label})})
 local mock = {
     HUD = root,
-    GeneralChatPanel = guard({entry = entry, setup = function() end}),
+    GeneralChatPanel = guard({chatentry = entry, chattitle = label, setup = function() end}), 
+    iup = {GetFocus = function() return focused end},
+    Timer = function()
+        local timer = {}
+        function timer:SetTimeout(ms, fn)
+            assert(ms == 120)
+            self.fn = fn
+            self.pending = true
+        end
+        function timer:Kill() self.pending = false end
+        timers[#timers + 1] = timer
+        return timer
+    end,
     chatinfo = {CHAT_MSG_CHANNEL = {}, [5] = "private chat text"},
     chatreceiver = {OnEvent = function() end},
     command_pretty_names = {say_channel = "private description"},
@@ -95,9 +110,9 @@ contains("HUD.chatframe[1][1][1][2]=table action:function visible:string")
 assert(forbidden_reads == 0 and writes == 0)
 run("commands")
 assert(registry_calls == 2)
-contains("say_channel#11")
-contains("say_guild#12")
-contains("prompt#13")
+contains("say_channel(slot=11)")
+contains("say_guild(slot=12)")
+contains("prompt(slot=13)")
 absent("private key")
 absent("private name")
 absent("private description")
@@ -105,6 +120,10 @@ absent("private chat text")
 run("start")
 contains("unavailable: ACTIVATE_CHAT_USER")
 fire("ACTIVATE_CHAT_CHANNEL")
+focused = entry
+assert(#timers == 1 and timers[1].pending)
+timers[1].pending = false
+timers[1].fn()
 fire("COMMAND", 200, {"secret command argument"})
 fire("CHAT_ENTERED", "secret message")
 fire("CHAT_DONE")
@@ -112,11 +131,13 @@ fire("CHAT_CANCELLED")
 run("start")
 run("stop")
 contains("1 ACTIVATE_CHAT_CHANNEL argc=0 types=")
-contains("ui(v/a): hud=Y/?")
-contains("2 COMMAND argc=2 types=number,table command_id=200")
-contains("3 CHAT_ENTERED argc=1 types=string")
-contains("4 CHAT_DONE argc=0 types=")
-contains("5 CHAT_CANCELLED argc=0 types=")
+contains("editor(v/a): general=Y/? hud=Y/? same=Y focus=nil")
+contains("2 after ACTIVATE_CHAT_CHANNEL editor(v/a): general=Y/? hud=Y/? same=Y focus=general")
+contains("label=channel/channel action=fn1/fn1")
+contains("3 COMMAND argc=2 types=number,table command_id=200")
+contains("4 CHAT_ENTERED argc=1 types=string")
+contains("5 CHAT_DONE argc=0 types=")
+contains("6 CHAT_CANCELLED argc=0 types=")
 absent("secret message")
 absent("secret command argument")
 assert(next(watchers) == nil, "subscriptions not cleared")
@@ -132,7 +153,19 @@ run("report")
 contains("2 PLAYER_LOGGED_OUT argc=0 types=")
 absent("separate session")
 run("start")
+label.title = "Private recipient secret"
+fire("ACTIVATE_CHAT_GUILD")
+local pending = timers[#timers]
+assert(pending.pending)
 fire("UNLOAD_INTERFACE")
+assert(not pending.pending, "pending timer was not killed")
+run("report")
+absent("recipient secret")
+-- A stale timer cannot add samples to a later recording.
+run("start")
+pending.fn()
+run("stop")
+contains("trace begin; events=0 dropped=0")
 assert(next(watchers) == nil, "unload left subscriptions")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

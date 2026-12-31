@@ -39,6 +39,8 @@ local globals = {
     {"gkinterface.GKProcessCommand", function() return gkinterface.GKProcessCommand end},
     {"gkinterface.GetBindsForCommand", function() return gkinterface.GetBindsForCommand end},
     {"iup", function() return iup end},
+    {"iup.GetFocus", function() return iup.GetFocus end},
+    {"Timer", function() return Timer end},
 }
 
 local function read(get)
@@ -113,9 +115,16 @@ local widgets = {
     {"MaximizedSpaceChat[1][1][1][2][2]", function() return MaximizedSpaceChat[1][1][1][2][2] end},
     {"MaximizedStationChat[1][1][1][2][2]", function() return MaximizedStationChat[1][1][1][2][2] end},
     {"MaximizedCapShipChat[1][1][1][2][2]", function() return MaximizedCapShipChat[1][1][1][2][2] end},
+    -- The first live experiment established these named fields.
+    {"GeneralChatPanel.chatentry", function() return GeneralChatPanel.chatentry end},
+    {"GeneralChatPanel.chattitle", function() return GeneralChatPanel.chattitle end},
+    {"GeneralChatPanel.chattext", function() return GeneralChatPanel.chattext end},
+    {"HUD.chatcontainer.chatentry", function() return HUD.chatcontainer.chatentry end},
+    {"HUD.chatcontainer.chattitle", function() return HUD.chatcontainer.chattitle end},
 }
 local fields = {
     "action", "k_any", "keypress_cb", "getfocus_cb", "killfocus_cb",
+    "valuechanged_cb", "button_cb", "enter_cb", "action_cb", "reset", "update_cb",
     "visible", "active", "nc", "input", "entry", "chatentry", "chatinput",
     "edit", "textbox", "chatlog", "chatframe", "chatcontainer", "area",
     "setup", "prompt", "activate", "send", "sendchat", "show", "hide",
@@ -180,7 +189,7 @@ local function commands()
                     end
                     if name then
                         if #result >= 64 then truncated = true; break end
-                        result[#result + 1] = name .. (id and ("#" .. id) or "")
+                        result[#result + 1] = name .. (id and ("(slot=" .. id .. ")") or "")
                     end
                 end
                 table.sort(result)
@@ -193,9 +202,9 @@ local function commands()
     info("commands end")
 end
 
--- Record only recognized visibility/active flags. Never read value or text.
--- An event can run before or after the game's own handler, so treat these
--- snapshots as observations at callback time, not proof of actual focus.
+-- The first live capture found the named editor handles, while all four
+-- old paths stayed hidden. Compare the real handles in each event and
+-- once more after the game's activation handler has had time to run.
 local function flag(value, field)
     local ok, result = pcall(function() return value[field] end)
     if not ok then return "?" end
@@ -204,10 +213,67 @@ local function flag(value, field)
     return "?"
 end
 
-local function widget_state(index, label)
-    local kind, value = read(widgets[index][2])
-    if kind ~= "table" and kind ~= "userdata" then return label .. "=?" end
-    return label .. "=" .. flag(value, "visible") .. "/" .. flag(value, "active")
+local function handle(get)
+    local kind, value = read(get)
+    if kind == "table" or kind == "userdata" then return value end
+end
+
+local function state(value)
+    if not value then return "?" end
+    return flag(value, "visible") .. "/" .. flag(value, "active")
+end
+
+local function same(a, b)
+    if not a or not b then return "?" end
+    return rawequal(a, b) and "Y" or "N"
+end
+
+-- A label can contain a private recipient's name or localized text.
+-- Never output the actual title or read the editor's value/chat log.
+local function label_kind(label)
+    if not label then return "unavailable" end
+    local kind, title = read(function() return label.title end)
+    if kind ~= "string" then return kind end
+    local plain = string.lower((string.gsub(title, "\127%x%x%x%x%x%x", "")))
+    if string.match(plain, "^%s*$") then return "blank" end
+    for _, word in ipairs({"channel", "guild", "group", "sector", "mission",
+            "station", "private", "public", "alliance", "echo", "say", "chat"}) do
+        if string.match(plain, "^%s*" .. word .. "%f[%W]") then return word end
+    end
+    if string.match(plain, "^%s*%d+%s*:?%s*$") then return "number" end
+    return "other"
+end
+
+-- Function labels are local to one capture, never memory addresses.
+local callback_ids, callback_count = {}, 0
+local function callback(value, field)
+    if not value then return "?" end
+    local kind, fn = read(function() return value[field] end)
+    if kind ~= "function" then return kind end
+    if not callback_ids[fn] then
+        callback_count = callback_count + 1
+        callback_ids[fn] = callback_count
+    end
+    return "fn" .. callback_ids[fn]
+end
+
+local function editor_state()
+    local general = handle(function() return GeneralChatPanel.chatentry end)
+    local hud = handle(function() return HUD.chatcontainer.chatentry end)
+    local label = handle(function() return GeneralChatPanel.chattitle end)
+    local hud_label = handle(function() return HUD.chatcontainer.chattitle end)
+    local focus_kind, focus = read(function() return iup.GetFocus() end)
+    local focused = focus_kind
+    if focus and (focus_kind == "table" or focus_kind == "userdata") then
+        if general and rawequal(focus, general) then focused = "general"
+        elseif hud and rawequal(focus, hud) then focused = "hud"
+        else focused = "other" end
+    end
+    return "editor(v/a): general=" .. state(general) .. " hud=" .. state(hud)
+        .. " same=" .. same(general, hud) .. " focus=" .. focused
+        .. " label=" .. label_kind(label) .. "/" .. label_kind(hud_label)
+        .. " action=" .. callback(general, "action") .. "/" .. callback(hud, "action")
+        .. " k_any=" .. callback(general, "k_any") .. "/" .. callback(hud, "k_any")
 end
 
 local event_names = {
@@ -220,6 +286,35 @@ local event_names = {
 local MAX_EVENTS = 80
 local watching, trace, dropped, running = {}, {}, 0, false
 local observer = {}
+local pending, sample_count = {}, 0
+local MAX_SAMPLES = 16
+local function append(line)
+    if #trace >= MAX_EVENTS then dropped = dropped + 1; return end
+    trace[#trace + 1] = line
+end
+
+local function delayed_sample(event)
+    if sample_count >= MAX_SAMPLES then return end
+    sample_count = sample_count + 1
+    local ok, timer = pcall(function() return Timer() end)
+    if not ok or not timer then
+        append("after " .. event .. " timer unavailable")
+        return
+    end
+    local token = {}
+    pending[token] = timer
+    local armed, result = pcall(function()
+        return timer:SetTimeout(120, function()
+            if not running or pending[token] ~= timer then return end
+            pending[token] = nil
+            append("after " .. event .. " " .. editor_state())
+        end)
+    end)
+    if not armed or result == false then
+        pending[token] = nil
+        append("after " .. event .. " timer unavailable")
+    end
+end
 
 -- Do not print while observing: print can itself cause chat events. Avoid
 -- reading any argument values except the previously observed numeric command ID.
@@ -238,17 +333,20 @@ function observer:OnEvent(event, ...)
     if event == "COMMAND" and type((...)) == "number" then
         line = line .. " command_id=" .. (...)
     end
-    if string.match(event, "^ACTIVATE_CHAT_") or event == "CHAT_DONE"
-            or event == "CHAT_CANCELLED" then
-        line = line .. " ui(v/a): " .. widget_state(4, "hud")
-            .. " " .. widget_state(7, "pda") .. " " .. widget_state(8, "station")
-            .. " " .. widget_state(9, "capship")
+    local activation = string.match(event, "^ACTIVATE_CHAT_")
+    if activation or event == "CHAT_DONE" or event == "CHAT_CANCELLED" then
+        line = line .. " " .. editor_state()
     end
-    trace[#trace + 1] = line
+    append(line)
+    if activation then delayed_sample(event) end
 end
 
 local function stop()
     running = false
+    for token, timer in pairs(pending) do
+        pending[token] = nil
+        pcall(function() timer:Kill() end)
+    end
     for _, name in ipairs(event_names) do
         if watching[name] then
             local ok, result = pcall(UnregisterEvent, observer, name)
@@ -264,6 +362,7 @@ end
 local function start()
     if running then info("already watching; stop first"); return end
     trace, dropped = {}, 0
+    callback_ids, callback_count, sample_count = {}, 0, 0
     local available, failed = {}, {}
     for _, name in ipairs(event_names) do
         if not watching[name] then
@@ -307,4 +406,4 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "report" then report()
     else info("/chatprobe scan | widgets | commands | start | stop | report") end
 end)
-info("loaded; /chatprobe for help")
+info("loaded (phase 2); /chatprobe for help")

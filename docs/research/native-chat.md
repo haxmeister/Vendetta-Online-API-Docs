@@ -1,7 +1,8 @@
 # Native chat research
 
-**Status:** Diagnostic implementation ready for live testing. No modern
-native chat extensions have been verified yet.
+**Status:** Phase 1 confirmed access to named native chat controls and
+activation events. Phase 2 is ready for live testing. No native chat
+extension or custom destination has been verified yet.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -23,6 +24,36 @@ directory. Launch VO or reload its interface. Check that a ChatProbe
 loaded message appears. If APIProbe is already recording, stop its
 recording first so this test is isolated.
 
+## Phase 1 findings — December 30, 2026
+
+Ordinary plugin Lua accessed these named objects in the live client:
+
+- `GeneralChatPanel.chatentry`, `chattext` and `chattitle`: userdata.
+- `GeneralChatPanel.reset` and `update_cb`: functions.
+- `HUD.chatcontainer.chatentry`: userdata.
+- `chatinfo` and `chatreceiver`: tables.
+
+The event watcher registered all 15 candidates without an error and
+observed `ACTIVATE_CHAT_CHANNEL`, `ACTIVATE_CHAT_GUILD` and
+`ACTIVATE_CHAT_GROUP` with no arguments. Native channel and guild
+cancellation emitted `CHAT_CANCELLED`. `CHAT_DONE` was also observed.
+No `CHAT_ENTERED` event appeared in this particular trace.
+
+The old widget paths reported hidden (`visible=NO`) even during
+activation. This does not establish whether the actual editor was
+visible: the paths may point to the wrong controls, or our observer
+may run before the native handler.
+
+The user command registry returned `say`, `say_channel`, `say_group`,
+`say_guild`, `say_sector` and `say_station`. Numeric registry slots
+are not established engine command IDs. For example, native channel
+activation was followed by COMMAND ID 15, but `say_channel` appeared
+at registry slot 73. The separate command registry returned 240
+entries with no recognized names in its first-level shape.
+
+These observations come from the two live logs supplied by the
+researcher; neither log contains proof of an extensible destination API.
+
 ## 1. Inspect exposed objects and commands
 
 While docked, run:
@@ -40,11 +71,12 @@ maximized chat too. Note which game screen was active for each result.
   It lists the immediate identifier-like field names and types of four
   chat/HUD tables, not their values.
 - `widgets` tests known historical widget paths and lists types of
-  selected callback and control properties. It does not invoke any
-  handler or read a chat field's text.
+  selected callback and control properties, including the live-discovered
+  named editor and label handles. It does not invoke any handler or
+  read a chat field's text.
 - `commands` calls only the two historical command registry getters.
   It lists recognized chat-related command tokens and numeric registry
-  IDs where available. It does not run those commands.
+  slots where available. It does not run those commands.
 
 A type of `unavailable` means the read raised an ordinary Lua error.
 A type of `nil` means it returned nil, not that access was denied.
@@ -57,7 +89,7 @@ In space, using your existing native key bindings:
 
 1. Enter `/chatprobe start`.
 2. Open the game's normal channel chat input with its configured key.
-   Press Escape without sending anything.
+   Leave it open for at least one second, then press Escape without sending anything.
 3. Open native sector chat and cancel it in the same way.
 4. If available, open and cancel native guild and group chat.
 5. Enter `/chatprobe stop` to print the trace.
@@ -65,7 +97,7 @@ In space, using your existing native key bindings:
 For a separate comparison with the old prompt mechanism:
 
 1. Enter `/chatprobe start`.
-2. Enter `/prompt echo`, then cancel the prompt with Escape.
+2. Enter `/prompt echo`, leave the prompt open for one second, then cancel with Escape.
 3. Repeat the echo prompt and submit a harmless test string if desired.
    Echo is a local console command, not an outgoing chat message.
 4. Enter `/chatprobe stop`.
@@ -76,10 +108,27 @@ existing bindings for this test. If echo prompt behaves unexpectedly,
 cancel it and stop the capture.
 
 The trace includes activation events, submission/cancellation, numeric
-command IDs where supplied, and argument types. For selected events it
-also reads the visible/active flags of four known historical text
-widget paths: Y = yes, N = no, ? = unknown. A callback may run before or
-after the game's own handler; these flags are not a proof of focus.
+command IDs where supplied, and argument types. Immediately at each
+activation, and again after 120 ms, it samples:
+
+- `general` and `hud`: visibility/active flags of the named chat entries
+  (Y = yes, N = no, ? = unknown).
+- `same`: whether the two handles are the same object.
+- `focus`: whether the optional native `iup.GetFocus()` getter
+  identifies either editor.
+- `label`: fixed category of each native title (e.g. channel or guild).
+  Any text that does not match a known label is reported as other.
+  The actual title, private recipient name and entered text are never
+  printed.
+- `action` and `k_any`: callback types; fn1, fn2, etc. identify equal
+  function objects within this trace, not their source, address or
+  behavior.
+
+No UI property is changed, and no callback is invoked. The delayed
+sample is bounded to 16 activations, canceled when recording stops,
+and only runs if the standard Timer API is available. If unavailable,
+the synchronous observation remains. A callback or timer observation
+is not proof of a valid extension point.
 
 The trace is local, capped at 80 events. The start and stop commands
 themselves can contribute chat/command events. `/chatprobe report`
