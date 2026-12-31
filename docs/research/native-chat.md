@@ -982,6 +982,42 @@ The mock verifies the deferred clear, stale timer cancellation,
 destination change, native pass-through and fail-closed timeout.
 Only a live observation can confirm that the text visibly clears.
 
+### Phase 16 live findings — December 31, 2026
+
+The researcher confirmed the station field visibly cleared after
+Enter. The log reported deferred clear readback=empty, captured=1,
+cleared=1, blocked=0, native-enter=1, restored=yes and native
+selection unchanged. The optional local command fixture was not
+recorded in this run. Phase 14 had already established native local
+command pass-through while docked. This validates the station
+fixture capture and deferred clear in ordinary plugin Lua. No real
+Skynet message was sent.
+
+## Phase 17: repeat the local-only route test on the PDA
+
+Use the same Phase 16 plugin, without a code update. Undock with
+the station test removed, open Navigation in the PDA and use the
+game console:
+
+~~~text
+/chatprobe route pda
+~~~
+
+The test must identify the active PDA native text entry before
+attaching the selector. If it refuses or Probe does not appear,
+report that result without typing a test message. Otherwise select
+Probe, type exactly `chatprobe local test` in the existing PDA
+chat field, press Enter and wait one second. Confirm the field
+clears and the original radio choices behave normally. Select an
+original native destination, then stop the experiment from the game
+console with `/chatprobe route stop` before closing Navigation.
+No real chat or Skynet submission is part of this test.
+
+The purpose is to determine whether the same adapter can work in
+both station and PDA chat. The station result does not by itself
+establish correct PDA operation or behavior as the game changes
+screens.
+
 ## Report results
 
 Copy the lines starting with `[ChatProbe]` from the console or the game
