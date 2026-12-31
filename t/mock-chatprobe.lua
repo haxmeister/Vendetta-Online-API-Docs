@@ -405,5 +405,44 @@ contains("layout callback probe=off native=-,-,-,-,system")
 run("layout", "remove")
 assert(detached == 2 and destroyed == 2 and refreshed == 4)
 assert(selector_row[6] == nil and selector_row[5].value == "ON")
+-- Phase 9: borrow a small allowlist of native appearance references
+-- without copying native callbacks, sizes or modifying any native control.
+run("layout", "pda", "styled")
+contains("layout native image style not verified; no append")
+assert(created == 2 and appended == 2)
+for i = 1, 5 do
+    rawset(selector_row[i], "font", "native-font")
+    rawset(selector_row[i], "fgcolor", "native-fg")
+    rawset(selector_row[i], "bgcolor", "native-bg")
+    rawset(selector_row[i], "image", i == 5 and "native-checked-image" or "native-unchecked-image")
+    rawset(selector_row[i], "size", "native-size-do-not-copy")
+end
+mock.iup.toggle = function(attrs)
+    assert(attrs.active == "YES" and attrs.value == "OFF" and type(attrs.action) == "function")
+    assert(attrs.font == "native-font" and attrs.fgcolor == "native-fg"
+        and attrs.bgcolor == "native-bg" and attrs.image == "native-unchecked-image")
+    assert(attrs.size == nil)
+    created = created + 1
+    own_widget = guard(attrs)
+    classes[own_widget] = "toggle"
+    return own_widget
+end
+run("layout", "pda", "styled")
+contains("layout borrowed image state-variant=yes")
+assert(created == 3 and appended == 3)
+selector_row[5].value = "OFF"
+own_widget.value = "ON"
+own_widget.action(own_widget, 1)
+assert(own_widget.image == "native-checked-image")
+contains("layout own style image=updated")
+run("layout", "status")
+contains("layout status probe=on native=none")
+selector_row[5].value = "ON"
+own_widget.value = "OFF"
+own_widget.action(own_widget, 0)
+assert(own_widget.image == "native-unchecked-image")
+run("layout", "remove")
+assert(detached == 3 and destroyed == 3 and refreshed == 6)
+assert(selector_row[6] == nil and selector_row[5].image == "native-checked-image")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

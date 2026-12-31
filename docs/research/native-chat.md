@@ -7,7 +7,9 @@ ASCII space for colored prompt activation. Actual key binding/menu,
 other UI contexts, and multi-word message preservation remain unverified.
 Phase 6 verified the native destination-selector structure and checkbox
 state reads on the PDA and station screens. Phase 7 verified adding and removing one disabled native station toggle.
-Phase 8 tests enabled selection and compares style attributes only.
+Phase 8 verified enabled test-toggle selection, found native styling differences,
+and encountered an incomplete native reselection during cleanup. Phase 9
+tests reuse of exposed appearance references on the test toggle only.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -574,6 +576,56 @@ the other controls before deciding whether any style adaptation
 is necessary. The mock covers selection and deselection diagnostics,
 cleanup gating and the absence of message sending. Native UI mutation
 still carries a risk; restart if the test cannot be removed safely.
+
+### Phase 8 live findings — December 30, 2026
+
+The enabled Probe still appeared different and did not visibly change
+when checked. The callback reported an on argument, an on Probe value
+and no selected native toggle. These are logical radio states, not
+proof of native destination routing. Font and image were present on
+the native Channel toggle but missing from Probe; foreground color,
+background color, size and raster size also differed. The native title
+did not contain a color escape.
+
+The log shows removal refused because none of the five original
+destinations were selected. There is no successful cleanup in this
+log. Restart the game before a new test. It is unknown why native
+reselection did not occur; do not conclude from this that dynamically
+appended controls support a complete radio-group lifecycle.
+
+## Phase 9: use existing appearance references
+
+After restarting, while safely docked, run:
+
+~~~text
+/chatprobe layout station styled
+~~~
+
+The probe reads only the font, foreground color, background color and
+image reference of the existing native toggles. An attribute is used
+only when all four unselected controls agree on a bounded nonempty
+string and the selected control also provides a string. If the image
+reference cannot be verified, no test toggle is appended. The probe
+sets these attributes only on its own new widget, without copying
+game images out of the engine, native callbacks, titles, dimensions
+or state. When the two native visual states differ, the test callback
+attempts to apply the observed corresponding attribute to the test
+toggle only. No chat destination is routed.
+
+Compare the new control visually. Click Probe once, take a screenshot,
+and do not enter or submit chat text while it is selected. Click a
+*different* native destination, such as Sector if Channel was the
+original selection, and then reselect the original destination.
+Use the game console (not the native chat input) for diagnostic
+commands. The optional `/chatprobe layout status` reports current
+states and style comparisons. Remove the test with
+`/chatprobe layout remove` before leaving the screen. If a native
+selection cannot be restored or removal fails, restart the game.
+
+The mock confirms that an unverified image prevents append, the
+per-state reference is applied only to the test widget, and native
+sizes, native callbacks and routing remain untouched. Live rendering,
+reselection and safe native chat routing remain unverified.
 
 ## Report results
 

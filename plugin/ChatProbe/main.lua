@@ -1,6 +1,6 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
 -- key bindings or privileged API calls. Do not log chat text.
--- Phases 7 and 8 optionally append and remove one test toggle.
+-- Phases 7–9 optionally append and remove one test toggle.
 -- Direct native activation was verified in phase 3. Phases 4 and 5 use
 -- fixed colored local test destinations, never real chat destinations.
 -- Phase 5 compares the command token with and without a trailing space.
@@ -768,6 +768,59 @@ local function selector_status(probe, source)
         .. " native=" .. (selector_layout_state(probe.row, true) or "unknown"))
 end
 
+-- Use only the game-provided appearance references on our own widget.
+-- Never read an image file, change a native toggle, or copy size attributes.
+local borrowed_style_fields = {"font", "fgcolor", "bgcolor", "image"}
+local function native_toggle_style(row)
+    local selected, unselected = nil, {}
+    for i = 1, 5 do
+        local child = handle(function() return row[i] end)
+        if not child then return nil end
+        local _, value = read(function() return child.value end)
+        local state = toggle_state(value)
+        if state == "on" then selected = child
+        elseif state == "off" then unselected[#unselected + 1] = child
+        else return nil end
+    end
+    if not selected or #unselected ~= 4 then return nil end
+    local style = {on = {}, off = {}}
+    for _, field in ipairs(borrowed_style_fields) do
+        local nk, nv = read(function() return selected[field] end)
+        local ok, ov = read(function() return unselected[1][field] end)
+        local consistent = ok == "string" and #ov > 0 and #ov <= 1024
+        for i = 2, #unselected do
+            local kind, value = read(function() return unselected[i][field] end)
+            if kind ~= ok or not rawequal(value, ov) then consistent = false end
+        end
+        if consistent and nk == "string" and #nv > 0 and #nv <= 1024 then
+            style.on[field], style.off[field] = nv, ov
+            info("layout borrowed " .. field .. " state-variant=" .. (nv ~= ov and "yes" or "no"))
+        else
+            info("layout borrowed " .. field .. " unavailable-or-inconsistent")
+        end
+    end
+    if not style.off.image then return nil end
+    return style
+end
+
+local function sync_probe_style(probe, state)
+    if not probe.style or (state ~= "on" and state ~= "off") then return end
+    for _, field in ipairs(borrowed_style_fields) do
+        local value = probe.style[state][field]
+        if value and probe.style.on[field] ~= probe.style.off[field] then
+            local ok = pcall(function() probe.widget[field] = value end)
+            info("layout own style " .. field .. "=" .. (ok and "updated" or "failed"))
+        end
+    end
+end
+
+local function current_selector_probe()
+    local probe = attached_probe
+    if not probe or probe.detached then return nil end
+    local current = handle(function() return selector_roots[probe.root]()[1][1][1][1] end)
+    if current and rawequal(current, probe.row) then return probe end
+end
+
 local function remove_selector_probe()
     local probe = attached_probe
     if not probe then info("layout no test toggle to remove"); return end
@@ -797,9 +850,9 @@ local function remove_selector_probe()
     info("layout native selection=" .. (selector_layout_state(current) == probe.selection and "unchanged" or "changed-or-unavailable"))
 end
 
-local function append_selector_probe(which, enabled)
+local function append_selector_probe(which, enabled, styled)
     if which ~= "pda" and which ~= "station" then
-        info("/chatprobe layout pda|station [select] | remove"); return
+        info("/chatprobe layout pda|station [select|styled] | status | remove"); return
     end
     if attached_probe then info("layout remove the existing test first"); return end
     local api = {}
@@ -822,13 +875,25 @@ local function append_selector_probe(which, enabled)
     end
     local selection = selector_layout_state(row)
     if not selection then info("layout native selection not recognized; no changes made"); return end
+    local style
+    if styled then
+        style = native_toggle_style(row)
+        if not style then info("layout native image style not verified; no append"); return end
+    end
     local widget = handle(function()
         local attrs = {title = "Probe", active = enabled and "YES" or "NO", value = "OFF"}
+        if style then
+            for _, field in ipairs(borrowed_style_fields) do
+                attrs[field] = style.off[field]
+            end
+        end
         if enabled then
             attrs.action = function(self, state)
                 local probe = attached_probe
                 if probe and probe.enabled and rawequal(self, probe.widget) then
                     info("layout test action argument=" .. toggle_state(state))
+                    local _, actual = read(function() return probe.widget.value end)
+                    sync_probe_style(probe, toggle_state(actual))
                     selector_status(probe, "callback")
                 end
             end
@@ -843,7 +908,7 @@ local function append_selector_probe(which, enabled)
         info("layout test toggle has unexpected state; no append"); return
     end
     attached_probe = {root = which, row = row, widget = widget, api = api,
-        selection = selection, enabled = enabled}
+        selection = selection, enabled = enabled, style = style}
     local ok, result = pcall(api.Append, row, widget)
     info("layout append=" .. (ok and type(result) or "failed"))
     if not ok or result == false then
@@ -874,7 +939,7 @@ local function append_selector_probe(which, enabled)
     if enabled then
         selector_style(attached_probe)
         selector_status(attached_probe, "initial")
-        info("layout click Probe once, do not type/send chat, reselect native channel and remove")
+        info("layout click Probe once, do not type/send chat, reselect a different native channel and remove")
     else info("layout look for disabled Probe; remove it before leaving this screen") end
 end
 
@@ -886,13 +951,19 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "selector" then inspect_selector(args and args[2])
     elseif command == "layout" then
         if args and args[2] == "remove" then remove_selector_probe()
-        elseif args and args[3] and args[3] ~= "select" then
-            info("/chatprobe layout pda|station [select] | remove")
-        else append_selector_probe(args and args[2], args and args[3] == "select") end
+        elseif args and args[2] == "status" then
+            local probe = current_selector_probe()
+            if probe then selector_status(probe, "status"); selector_style(probe)
+            else info("layout no current probe") end
+        elseif args and args[3] and args[3] ~= "select" and args[3] ~= "styled" then
+            info("/chatprobe layout pda|station [select|styled] | status | remove")
+        else append_selector_probe(args and args[2],
+            args and (args[3] == "select" or args[3] == "styled"),
+            args and args[3] == "styled") end
     elseif command == "start" then start()
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|remove] [select] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|status|remove] [select|styled] | start | open | stop | report") end
 end)
-info("loaded (phase 8); /chatprobe for help")
+info("loaded (phase 9); /chatprobe for help")
