@@ -102,8 +102,8 @@ end
 chunk()
 assert(handlers.chatprobe and handlers.chatprobe_input)
 assert(next(watchers) == nil and registry_calls == 0, "not opt-in")
-local function run(command)
-    handlers.chatprobe("chatprobe", command and {command} or nil)
+local function run(command, option)
+    handlers.chatprobe("chatprobe", command and {command, option} or nil)
 end
 local function fire(name, ...)
     if watchers[name] then watchers[name]:OnEvent(name, ...) end
@@ -277,5 +277,46 @@ contains("colored local callback channel=public fixture=not-matched")
 contains("colored local callback channel=alliance fixture=missing-first-character args=table[1:string:17] separator=0")
 contains("colored local callback channel=alliance fixture=missing args=nil separator=0")
 absent("secret text")
+-- Phase 6: only known selector labels and toggle states may be printed.
+local selection_callback = function() sent = sent + 1; error("selector invoked") end
+local sector = guard({title = "Sector", value = "OFF", action = selection_callback})
+local channel = guard({title = "\12737c8abChannel", value = "ON", action = selection_callback})
+local current = guard({title = "Current channel: PRIVATE_CHANNEL"})
+local other = guard({title = "PRIVATE_LABEL"})
+local radio = guard({sector, channel})
+local pda = guard({radio, current, entry, other})
+local classes = {[pda] = "vbox", [radio] = "radio", [sector] = "toggle",
+    [channel] = "toggle", [current] = "label", [entry] = "text", [other] = "label"}
+mock.PDAChatArea = pda
+mock.iup.GetClassName = function(w) return classes[w] end
+mock.iup.GetChildCount = function(w) return #w end
+mock.iup.GetChild = function(w, i) return w[i + 1] end
+mock.iup.Append = function() writes = writes + 1; error("append invoked") end
+run("selector", "pda")
+contains("selector pda/1/1 class=toggle label=sector state=off action=fn1")
+contains("selector pda/1/2 class=toggle label=channel state=on action=fn1")
+contains("selector pda/2 class=label label=current-channel")
+contains("selector pda/3 class=text")
+contains("selector pda/4 class=label label=other")
+contains("selector end root=pda nodes=7 limited=no")
+contains("selector iup.Append=function")
+absent("PRIVATE_CHANNEL")
+absent("PRIVATE_LABEL")
+-- Test VO-style numeric indexing when the standard child APIs are absent.
+mock.iup.GetChildCount, mock.iup.GetChild = nil, nil
+mock.iup.GetClassName = nil
+mock.iup.GetType = function(w) return classes[w] end
+sector.value, channel.value = "ON", "OFF"
+run("selector", "pda")
+contains("selector pda/1/1 class=toggle label=sector state=on action=fn1")
+contains("selector pda/1/2 class=toggle label=channel state=off action=fn1")
+-- If the class is unknown, do not inspect private entry text.
+mock.iup.GetType = nil
+run("selector", "pda")
+contains("selector pda/3 class=unknown")
+run("selector", "station")
+contains("selector root unavailable")
+run("selector", "bad")
+contains("/chatprobe selector pda|station")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

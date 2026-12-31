@@ -430,6 +430,40 @@ itself. The activation and callback records also indicate separator=0
 or separator=1. A mock test covers both variants, but only live testing
 can establish the game's actual parsing behavior.
 
+## Phase 6: native PDA and station chat destination selector
+
+The navigation screen has native Sector, Channel, Group, Guild and
+System checkboxes above its chat log and input. We want to find out
+whether a normal plugin can extend that selector with its own destinations.
+The colored prompt experiment alone does not prove that this is possible.
+
+With navigation open, run:
+
+~~~text
+/chatprobe selector pda
+~~~
+
+Select a different native destination (for example Sector), without
+sending a message, and repeat the same command. While docked, repeat
+using `/chatprobe selector station`. Other roots are `capship`,
+`max-space`, `max-station` and `max-capship`.
+
+The probe reads the exposed native widget tree from the selected root.
+It checks for child traversal and class inspection functions in the
+game's IUP binding and falls back to numeric widget indexing when needed.
+Paths use one-based child positions. It reports fixed channel labels,
+toggle states, and callback types or per-scan IDs. Other labels and
+values are not printed; editor and log values are not read. The walk
+is bounded to 96 nodes, eight levels below the root and 16 children
+per parent. The output indicates whether a limit was reached.
+
+The probe also reports whether IUP mutation functions are exposed.
+It does not call them, create widgets, change the selected destination,
+invoke native callbacks, or send messages. Exposed functions do not
+establish permission to modify the game's live UI. The mock covers
+the standard and fallback traversal paths, redaction and unavailable
+roots. A live run is still required.
+
 ## Report results
 
 Copy the lines starting with `[ChatProbe]` from the console or the game

@@ -582,15 +582,138 @@ local function binding_metadata()
     info("binding metadata end")
 end
 
+-- Phase 6: inspect the native destination selector without invoking a
+-- control callback, changing selection, or reading chat entry/log text.
+local selector_roots = {
+    pda = function() return PDAChatArea end,
+    station = function() return StationChatArea end,
+    capship = function() return CapShipChatArea end,
+    ["max-space"] = function() return MaximizedSpaceChat end,
+    ["max-station"] = function() return MaximizedStationChat end,
+    ["max-capship"] = function() return MaximizedCapShipChat end,
+}
+local selector_labels = {
+    sector = true, channel = true, group = true, guild = true,
+    system = true, maximize = true, station = true, mission = true,
+}
+local function inspect_selector(which)
+    which = which or "pda"
+    local getroot = selector_roots[which]
+    if not getroot then
+        info("/chatprobe selector pda|station|capship|max-space|max-station|max-capship")
+        return
+    end
+    info("selector begin root=" .. which)
+    local api = {}
+    for _, name in ipairs({"GetClassName", "GetType", "GetChildCount", "GetChild",
+            "Append", "Insert", "Detach", "Refresh", "toggle", "radio"}) do
+        local kind, value = read(function() return iup[name] end)
+        info("selector iup." .. name .. "=" .. kind)
+        if kind == "function" then api[name] = value end
+    end
+    local root = handle(getroot)
+    if not root then info("selector root unavailable"); return end
+    local seen, callbacks, nodes, next_id, limited = {}, {}, 0, 0, false
+    local function class_name(widget)
+        local function safe(value)
+            if type(value) == "string" and #value <= 40
+                    and string.match(value, "^[%a_][%w_]*$") then
+                return string.lower(value)
+            end
+        end
+        for _, name in ipairs({"GetClassName", "GetType"}) do
+            if api[name] then
+                local _, value = read(function() return api[name](widget) end)
+                local class = safe(value)
+                if class then return class end
+            end
+        end
+        for _, name in ipairs({"classname", "class"}) do
+            local _, value = read(function() return widget[name] end)
+            local class = safe(value)
+            if class then return class end
+        end
+        return "unknown"
+    end
+    local function callback_id(widget, field)
+        local kind, value = read(function() return widget[field] end)
+        if kind ~= "function" then return kind end
+        if not callbacks[value] then
+            next_id = next_id + 1
+            callbacks[value] = next_id
+        end
+        return "fn" .. callbacks[value]
+    end
+    local function walk(widget, path, depth)
+        if seen[widget] then return end
+        if nodes >= 96 or depth > 8 then limited = true; return end
+        seen[widget], nodes = true, nodes + 1
+        local class = class_name(widget)
+        local line = "selector " .. path .. " class=" .. class
+        local is_toggle = class == "toggle"
+        if is_toggle or class == "label" or class == "button" then
+            local _, title = read(function() return widget.title end)
+            if type(title) == "string" then
+                local name = string.lower(title)
+                name = string.gsub(name, "\127%x%x%x%x%x%x", "")
+                name = string.gsub(name, "&", "")
+                name = string.gsub(name, "^%s*(.-)%s*$", "%1")
+                if selector_labels[name] then line = line .. " label=" .. name
+                elseif string.match(name, "^current channel:") then
+                    line = line .. " label=current-channel"
+                else line = line .. " label=other" end
+            end
+        end
+        -- Only read toggle values, never those of text inputs or logs.
+        if is_toggle then
+            local _, value = read(function() return widget.value end)
+            local state = "unknown"
+            if value == "ON" or value == "YES" or value == "1"
+                    or value == 1 or value == true then state = "on"
+            elseif value == "OFF" or value == "NO" or value == "0"
+                    or value == 0 or value == false then state = "off" end
+            line = line .. " state=" .. state
+        end
+        line = line .. " action=" .. callback_id(widget, "action")
+            .. " valuechanged_cb=" .. callback_id(widget, "valuechanged_cb")
+        info(line)
+        if nodes >= 96 or depth >= 8 then limited = true; return end
+        -- Standard IUP child indexes are zero-based. Diagnostic paths use
+        -- one-based positions to also match historical VO widget paths.
+        local count
+        if api.GetChildCount and api.GetChild then
+            local _, value = read(function() return api.GetChildCount(widget) end)
+            if type(value) == "number" and value >= 0 and value < 100000
+                    and value == math.floor(value) then count = value end
+        end
+        if count and count > 16 then limited = true end
+        for i = 1, math.min(count or 16, 16) do
+            local child
+            if count then
+                child = handle(function() return api.GetChild(widget, i - 1) end)
+            else
+                child = handle(function() return widget[i] end)
+            end
+            if child then walk(child, path .. "/" .. i, depth + 1)
+            elseif not count then break end
+            if nodes >= 96 then limited = true; break end
+        end
+    end
+    walk(root, which, 0)
+    info("selector end root=" .. which .. " nodes=" .. nodes
+        .. " limited=" .. (limited and "yes" or "no"))
+end
+
 RegisterUserCommand("chatprobe", function(_, args)
     local command = args and args[1]
     if command == "scan" then scan()
     elseif command == "widgets" then inspect_widgets()
     elseif command == "commands" then commands(); binding_metadata()
+    elseif command == "selector" then inspect_selector(args and args[2])
     elseif command == "start" then start()
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | start | open | stop | report") end
 end)
-info("loaded (phase 5); /chatprobe for help")
+info("loaded (phase 6); /chatprobe for help")
