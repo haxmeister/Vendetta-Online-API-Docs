@@ -102,8 +102,8 @@ end
 chunk()
 assert(handlers.chatprobe and handlers.chatprobe_input)
 assert(next(watchers) == nil and registry_calls == 0, "not opt-in")
-local function run(command, option)
-    handlers.chatprobe("chatprobe", command and {command, option} or nil)
+local function run(command, option, variant)
+    handlers.chatprobe("chatprobe", command and {command, option, variant} or nil)
 end
 local function fire(name, ...)
     if watchers[name] then watchers[name]:OnEvent(name, ...) end
@@ -376,5 +376,34 @@ assert(detached == 1 and destroyed == 1 and refreshed == 2)
 assert(selector_row[6] == nil and selector_row[5].value == "ON")
 run("layout", "remove")
 assert(destroyed == 1)
+-- Phase 8: active selection diagnostics, no native callback replacement.
+mock.iup.toggle = function(attrs)
+    assert(attrs.active == "YES" and attrs.value == "OFF" and type(attrs.action) == "function")
+    created = created + 1
+    own_widget = guard(attrs)
+    classes[own_widget] = "toggle"
+    return own_widget
+end
+run("layout", "pda", "select")
+contains("layout style fgcolor native=nil probe=nil same=yes")
+contains("layout initial probe=off native=-,-,-,-,system")
+assert(created == 2 and appended == 2 and refreshed == 3)
+assert(selector_row[6] == own_widget)
+selector_row[5].value = "OFF"
+own_widget.value = "ON"
+own_widget.action(own_widget, 1)
+contains("layout test action argument=on")
+contains("layout callback probe=on native=none")
+run("layout", "remove")
+contains("layout select a native destination first")
+assert(destroyed == 1 and selector_row[6] == own_widget)
+selector_row[5].value = "ON"
+own_widget.value = "OFF"
+own_widget.action(own_widget, 0)
+contains("layout test action argument=off")
+contains("layout callback probe=off native=-,-,-,-,system")
+run("layout", "remove")
+assert(detached == 2 and destroyed == 2 and refreshed == 4)
+assert(selector_row[6] == nil and selector_row[5].value == "ON")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

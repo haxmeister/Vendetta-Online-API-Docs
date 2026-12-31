@@ -6,7 +6,8 @@ fixture routing from ordinary plugin Lua. Phase 5 verified the trailing
 ASCII space for colored prompt activation. Actual key binding/menu,
 other UI contexts, and multi-word message preservation remain unverified.
 Phase 6 verified the native destination-selector structure and checkbox
-state reads on the PDA and station screens. Phase 7 tests layout only.
+state reads on the PDA and station screens. Phase 7 verified adding and removing one disabled native station toggle.
+Phase 8 tests enabled selection and compares style attributes only.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -524,6 +525,55 @@ unexpectedly, restart the game. No persistent configuration is
 written. Because this is the first opt-in mutation of a game-owned
 widget tree, a native UI failure is possible. Do not test during flight
 or combat. This is not a Skynet implementation.
+
+### Phase 7 live findings — December 30, 2026
+
+A screenshot shows the disabled Probe toggle immediately after System
+in the native station chat selector. The log reports Append returning
+userdata, Map returning a number, successful Refresh and unchanged
+native selection. Numeric indexing did not confirm the sixth child,
+despite the visible control. Removal returned successfully with the
+native selection unchanged. The screenshot confirms that the default
+disabled Probe control looks different from the native enabled toggles.
+This is not yet evidence of a style mismatch in the enabled state.
+
+## Phase 8: enabled toggle and style comparison
+
+While safely docked, run:
+
+~~~text
+/chatprobe layout station select
+~~~
+
+This explicitly opts into a separate experiment using an enabled
+Probe toggle. Observe its appearance before clicking it. Click it
+once, then take a screenshot of the selector. Do not type into or
+submit anything from the chat input while Probe is selected.
+Select the original native destination again using its checkbox,
+then remove the Probe toggle:
+
+~~~text
+/chatprobe layout remove
+~~~
+
+The native toggles are not replaced or patched. Only the test toggle
+has a diagnostic action callback; the callback reports its own state
+and the five known native toggle states, without sending a message or
+changing the chat editor. The native chat destination when Probe
+is selected is unknown. The selection callback might run before
+all related native callbacks finish. Removal requires a recognized
+native selection to avoid leaving the radio group without a native
+destination.
+
+After mapping, the probe compares fixed style attributes with the
+native Channel toggle. It prints types and equality, plus any fixed
+six-digit title color escape, not arbitrary attribute values. No
+style values are copied, no editor or log value is read and no
+chat routing is modified. Compare the enabled control visually with
+the other controls before deciding whether any style adaptation
+is necessary. The mock covers selection and deselection diagnostics,
+cleanup gating and the absence of message sending. Native UI mutation
+still carries a risk; restart if the test cannot be removed safely.
 
 ## Report results
 
