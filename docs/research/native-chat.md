@@ -19,6 +19,9 @@ changes; no destination metadata was found in the inspected fields.
 Phase 13 found that direct activation updates the hidden HUD prompt while
 docked, not the visible station input. Phase 14 observes the native
 station/PDA action callback through a temporary pass-through wrapper.
+Phase 14 verified the station action receives a numeric key code and the
+complete fixture string on Enter, and original callback restoration.
+Phase 15 tests a native-styled selector with a local-only submission path.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -875,6 +878,77 @@ exact pass-through return values, redaction, the fixture, timeout,
 manual cleanup, lifecycle cleanup, and not overwriting another
 callback. Only live testing can show the actual callback signature
 and whether ordinary plugin Lua can receive station submissions.
+
+### Phase 14 live findings — December 31, 2026
+
+The wrapper installed and restored the original action successfully.
+The log recorded 47 callbacks without dropping any. On callback 25
+the observed shape was two arguments after self (number, string),
+the key was Return, the second argument matched the full slash
+command fixture and the existing editor value matched. The local
+command was received. The original native action remained responsible
+for submission and clearing in this pass-through experiment. This
+establishes an accessible per-editor callback and an Enter/text
+signature while docked, but not yet a way to consume a submission.
+
+## Phase 15: local-only native selector routing
+
+This research experiment combines the verified native-style
+stationtoggle with its IMCHECK references and the verified text
+action. It requires exposed numeric IUP DEFAULT/IGNORE return
+constants. The active native editor is wrapped before the Probe
+selector is appended. Use the game console while docked:
+
+~~~text
+/chatprobe route station
+~~~
+
+Select Probe, enter precisely this harmless fixed plain-text fixture
+in the existing station chat field and press Enter:
+
+~~~text
+chatprobe local test
+~~~
+
+The experiment must consume the submission locally, clear the field,
+and not invoke the original action for the custom selection. It
+does not connect to Skynet or send a test message to VO. Observe
+whether the field clears and whether the chat log shows any native
+chat echo. Other text is blocked while Probe is selected; do not
+enter real chat during this test. The mock confirms this logic but
+cannot prove the live engine's handling of DEFAULT and IGNORE.
+
+Select Channel or another original native destination, and type
+the local slash command into the native field:
+
+~~~text
+/chatprobe input_fixture
+~~~
+
+Finally, stop the test from the game console:
+
+~~~text
+/chatprobe route stop
+~~~
+
+The summary reports the count of custom fixture captures, successful
+clears, blocked submissions, native Enter calls, and receipt of
+the local command. The expected result is captured=1, cleared=1,
+local-command=received and a confirmed restoration. Native selections
+are passed through to their original action with all arguments and
+return values unchanged. Custom selections use default IUP editing
+and consume candidate Enter via IGNORE; uncertain selections fail
+closed. The editor value is compared to the fixed fixture only for
+an intercepted Enter; no arbitrary typed message is printed.
+
+The 60-second timeout will not remove the wrapper while Probe is
+selected. After timeout, custom submissions are blocked until the
+player reselects an original native destination and removes the
+test. Failure to remove the test or restore the action requires a
+game restart. Keep this experiment docked and remove it before
+switching screens. The mock covers native pass-through, fixture
+capture/clear, unknown text blocking, timeout behavior, and cleanup.
+No Skynet production code was changed.
 
 ## Report results
 

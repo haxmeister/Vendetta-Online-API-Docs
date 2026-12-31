@@ -1144,6 +1144,7 @@ end
 -- recognized. The user must not enter real chat while recording.
 local input_probe
 local INPUT_FIXTURE = "/chatprobe input_fixture"
+local ROUTE_FIXTURE = "chatprobe local test"
 local function is_input_fixture(value)
     return value == INPUT_FIXTURE or value == string.sub(INPUT_FIXTURE, 2)
 end
@@ -1151,6 +1152,28 @@ end
 local function finish_input_probe(reason)
     local probe = input_probe
     if not probe then info("input no active test"); return end
+    -- A radio test must never leave its custom destination selected
+    -- with the native sender restored. Keep blocking custom Enter
+    -- until the user selects a real native destination and removes it.
+    if reason == "timeout" then probe.expired = true end
+    if probe.layout and attached_probe == probe.layout then
+        local current = current_selector_probe()
+        local selected
+        if current then
+            local kind, value = read(function() return current.widget.value end)
+            if kind ~= "unavailable" then selected = value end
+        end
+        if not current or toggle_state(selected) ~= "off"
+                or not selector_layout_state(probe.layout.row) then
+            info("route select an original native destination before stopping; restart if unable")
+            return
+        end
+        remove_selector_probe()
+        if attached_probe then
+            info("route cleanup not confirmed; keep the wrapper and restart the game")
+            return
+        end
+    end
     input_probe = nil -- a leftover wrapper, if any, remains a pass-through
     if probe.timer then pcall(function() probe.timer:Kill() end) end
     for _, event in ipairs(probe.events) do
@@ -1169,12 +1192,17 @@ local function finish_input_probe(reason)
     end
     info("input finished reason=" .. reason .. " restored=" .. (restored and "yes" or "not-confirmed"))
     if not restored then info("input restart the game; no other callback was overwritten") end
+    if probe.route_mode then
+        info("route summary captured=" .. probe.captured .. " cleared=" .. probe.cleared
+            .. " blocked=" .. probe.blocked .. " native-enter=" .. probe.native_enters
+            .. " local-command=" .. (probe.local_fixture and "received" or "not-seen"))
+    end
     info("input trace calls=" .. probe.calls .. " dropped=" .. probe.dropped
         .. " local-fixture=" .. (probe.local_fixture and "received" or "not-seen"))
     for i, line in ipairs(probe.lines) do info("input " .. i .. " " .. line) end
 end
 
-local function start_input_probe(which)
+local function start_input_probe(which, route_mode)
     if which ~= "pda" and which ~= "station" then
         info("/chatprobe input station|pda|stop"); return
     end
@@ -1193,10 +1221,50 @@ local function start_input_probe(which)
     end
     local _, enter_key = read(function() return iup.K_CR end)
     local _, escape_key = read(function() return iup.K_ESC end)
+    local _, ignore = read(function() return iup.IGNORE end)
+    local _, default = read(function() return iup.DEFAULT end)
+    if route_mode and (type(ignore) ~= "number" or type(default) ~= "number") then
+        info("route IUP callback return constants unavailable; no changes made"); return
+    end
     local probe = {root = which, entry = entry, original = original,
-        lines = {}, calls = 0, dropped = 0, events = {}, observer = {}}
+        lines = {}, calls = 0, dropped = 0, events = {}, observer = {},
+        route_mode = route_mode, captured = 0, cleared = 0, blocked = 0, native_enters = 0}
     probe.wrapper = function(self, ...)
+        if input_probe == probe and probe.route_mode and probe.layout
+                and not rawequal(self, probe.entry) then return ignore end
         if input_probe == probe and rawequal(self, probe.entry) then
+            if probe.route_mode and probe.layout then
+                local key, after = ...
+                if probe.clearing then return ignore end
+                local is_enter = type(key) == "number" and (key == enter_key or key == 13)
+                -- No native action callback at all for a custom or
+                -- uncertain selection, including non-Enter keys.
+                local ok, native, custom = pcall(function()
+                    if current_selector_probe() ~= probe.layout then return false, false end
+                    local _, value = read(function() return probe.layout.widget.value end)
+                    local state = toggle_state(value)
+                    local selection = selector_layout_state(probe.layout.row, true)
+                    return state == "off" and selection ~= nil and selection ~= "none",
+                        state == "on" and selection == "none"
+                end)
+                if not ok or not native then
+                    if not is_enter then return ok and custom and default or ignore end
+                    local _, value = read(function() return self.value end)
+                    if ok and custom and not probe.expired
+                            and after == ROUTE_FIXTURE and value == ROUTE_FIXTURE then
+                        probe.captured = probe.captured + 1
+                        probe.clearing = true
+                        pcall(function() self.value = "" end)
+                        probe.clearing = false
+                        local _, cleared = read(function() return self.value end)
+                        if cleared == "" then probe.cleared = probe.cleared + 1 end
+                    else
+                        probe.blocked = probe.blocked + 1
+                    end
+                    return ignore
+                end
+                if is_enter then probe.native_enters = probe.native_enters + 1 end
+            end
             -- Diagnostics must never change the normal callback behavior,
             -- even if the inspection itself encounters an error.
             pcall(function(...)
@@ -1255,9 +1323,20 @@ local function start_input_probe(which)
     if not assigned or not rawequal(actual, probe.wrapper) then
         finish_input_probe("assignment-not-confirmed"); return
     end
-    info("input pass-through installed; expires in 60 seconds")
-    info("input type /chatprobe input_fixture in the native chat box; no real chat")
-    info("input then run /chatprobe input stop from the game console")
+    if route_mode then
+        -- Only attach our native-looking selector once the station input
+        -- wrapper is installed and can consume custom submissions.
+        append_selector_probe(which, true, false, true, true)
+        probe.layout = attached_probe
+        if not probe.layout then finish_input_probe("layout-unavailable"); return end
+        info("route test ready; select Probe, type chatprobe local test and press Enter")
+        info("route reselect an original destination and use /chatprobe route stop")
+        info("route no network send; custom Enter blocked after timeout until cleanup")
+    else
+        info("input pass-through installed; expires in 60 seconds")
+        info("input type /chatprobe input_fixture in the native chat box; no real chat")
+        info("input then run /chatprobe input stop from the game console")
+    end
 end
 
 RegisterUserCommand("chatprobe", function(_, args)
@@ -1270,6 +1349,9 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "input" then
         if args and args[2] == "stop" then finish_input_probe("manual")
         else start_input_probe(args and args[2]) end
+    elseif command == "route" then
+        if args and args[2] == "stop" then finish_input_probe("manual")
+        else start_input_probe(args and args[2], true) end
     elseif command == "input_fixture" then
         if input_probe then input_probe.local_fixture = true end
     elseif command == "layout" then
@@ -1291,6 +1373,6 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "stop" then
         if input_probe then finish_input_probe("manual") else stop(); report() end
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | routing [pda|station] | input [pda|station|stop] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | routing [pda|station] | input [pda|station|stop] | route [pda|station|stop] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
 end)
-info("loaded (phase 14); /chatprobe for help")
+info("loaded (phase 15); /chatprobe for help")

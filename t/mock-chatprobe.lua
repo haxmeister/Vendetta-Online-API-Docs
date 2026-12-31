@@ -592,5 +592,46 @@ other_entry.action = replacement
 run("input", "stop")
 assert(other_entry.action == replacement)
 contains("input finished reason=manual restored=not-confirmed")
+-- Phase 15 combines the native-styled layout with a local-only
+-- submit path. Native selections still use exactly the original action.
+other_entry.action = native_action
+run("route", "station")
+contains("route IUP callback return constants unavailable")
+assert(other_entry.action == native_action)
+mock.iup.IGNORE, mock.iup.DEFAULT = -1, -2
+run("route", "station")
+contains("route test ready")
+local routed_wrapper = other_entry.action
+assert(routed_wrapper ~= native_action and selector_row[6] == own_widget)
+local route_calls_before = original_calls
+selector_row[2].value = "OFF"
+own_widget.value = "ON"
+assert(routed_wrapper(other_entry, 97, "chatprobe") == -2)
+other_entry.value = "chatprobe local test"
+assert(routed_wrapper(other_entry, 13, "chatprobe local test") == -1)
+assert(other_entry.value == "" and original_calls == route_calls_before)
+other_entry.value = "PRIVATE_CUSTOM_TEXT"
+assert(routed_wrapper(other_entry, 13, "PRIVATE_CUSTOM_TEXT") == -1)
+assert(other_entry.value == "PRIVATE_CUSTOM_TEXT" and original_calls == route_calls_before)
+run("route", "stop")
+assert(other_entry.action == routed_wrapper and selector_row[6] == own_widget)
+contains("route select an original native destination before stopping")
+-- Timeouts must never leave the native sender restored with Probe on.
+local route_timer = timers[#timers]
+route_timer.fn()
+assert(other_entry.action == routed_wrapper)
+other_entry.value = "chatprobe local test"
+assert(routed_wrapper(other_entry, 13, "chatprobe local test") == -1)
+assert(other_entry.value == "chatprobe local test")
+assert(original_calls == route_calls_before)
+selector_row[2].value = "ON"
+own_widget.value = "OFF"
+other_entry.value = "/chatprobe input_fixture"
+local a, b, c = routed_wrapper(other_entry, 13, "/chatprobe input_fixture")
+assert(a == -2 and b == nil and c == 44 and original_calls == route_calls_before + 1)
+run("route", "stop")
+contains("route summary captured=1 cleared=1 blocked=2 native-enter=1 local-command=received")
+assert(other_entry.action == native_action and selector_row[6] == nil)
+absent("PRIVATE_CUSTOM_TEXT")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")
