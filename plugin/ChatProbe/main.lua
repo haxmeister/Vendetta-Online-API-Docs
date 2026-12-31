@@ -1,5 +1,6 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
--- key bindings, UI writes, or privileged API calls. Do not log chat text.
+-- key bindings or privileged API calls. Do not log chat text.
+-- Phase 7 optionally appends and removes one disabled test toggle.
 -- Direct native activation was verified in phase 3. Phases 4 and 5 use
 -- fixed colored local test destinations, never real chat destinations.
 -- Phase 5 compares the command token with and without a trailing space.
@@ -704,16 +705,141 @@ local function inspect_selector(which)
         .. " limited=" .. (limited and "yes" or "no"))
 end
 
+-- Phase 7: one disabled, disposable toggle. This tests layout only;
+-- it neither selects a destination nor installs a chat-routing callback.
+local attached_probe
+local function selector_layout_state(row)
+    local _, gettype = read(function() return iup.GetType end)
+    if type(gettype) ~= "function" then return nil end
+    local signature, on = {}, 0
+    for i, expected in ipairs({"sector", "channel", "group", "guild", "system"}) do
+        local child = handle(function() return row[i] end)
+        if not child then return nil end
+        local _, class = read(function() return gettype(child) end)
+        local _, title = read(function() return child.title end)
+        if class ~= "toggle" or type(title) ~= "string" then return nil end
+        local name = string.lower(title)
+        name = string.gsub(name, "\127%x%x%x%x%x%x", "")
+        name = string.gsub(name, "&", "")
+        name = string.gsub(name, "^%s*(.-)%s*$", "%1")
+        if name ~= expected then return nil end
+        local _, value = read(function() return child.value end)
+        if value == "ON" or value == "YES" or value == "1" or value == 1 or value == true then
+            on = on + 1
+            signature[i] = name
+        elseif value == "OFF" or value == "NO" or value == "0" or value == 0 or value == false then
+            signature[i] = "-"
+        else return nil end
+    end
+    if on ~= 1 then return nil end
+    return table.concat(signature, ",")
+end
+
+local function remove_selector_probe()
+    local probe = attached_probe
+    if not probe then info("layout no test toggle to remove"); return end
+    -- Never operate on an old parent after a screen has been rebuilt.
+    local current = handle(function() return selector_roots[probe.root]()[1][1][1][1] end)
+    if not current or not rawequal(current, probe.row) then
+        info("layout parent changed; restart the game to clear the test"); return
+    end
+    if not probe.detached then
+        local ok, result = pcall(probe.api.Detach, probe.widget)
+        if not ok or result == false then
+            info("layout detach failed; restart the game"); return
+        end
+        probe.detached = true
+    end
+    local ok, result = pcall(probe.api.Destroy, probe.widget)
+    if not ok or result == false then
+        info("layout destroy failed; restart the game"); return
+    end
+    attached_probe = nil
+    local refreshed, refresh_result = pcall(probe.api.Refresh, current)
+    info("layout removed refresh=" .. ((refreshed and refresh_result ~= false) and "returned" or "failed"))
+    info("layout native selection=" .. (selector_layout_state(current) == probe.selection and "unchanged" or "changed-or-unavailable"))
+end
+
+local function append_selector_probe(which)
+    if which ~= "pda" and which ~= "station" then
+        info("/chatprobe layout pda|station|remove"); return
+    end
+    if attached_probe then info("layout remove the existing test first"); return end
+    local api = {}
+    for _, name in ipairs({"GetType", "toggle", "Append", "Detach", "Destroy", "Refresh", "Map"}) do
+        local kind, value = read(function() return iup[name] end)
+        info("layout iup." .. name .. "=" .. kind)
+        if kind == "function" then api[name] = value end
+    end
+    for _, name in ipairs({"GetType", "toggle", "Append", "Detach", "Destroy", "Refresh"}) do
+        if not api[name] then info("layout required API unavailable: " .. name); return end
+    end
+    local row = handle(function() return selector_roots[which]()[1][1][1][1] end)
+    local radio = handle(function() return selector_roots[which]()[1][1][1] end)
+    if not row or not radio then info("layout native selector unavailable"); return end
+    local _, rowclass = read(function() return api.GetType(row) end)
+    local _, radioclass = read(function() return api.GetType(radio) end)
+    if rowclass ~= "hbox" or radioclass ~= "radio"
+            or handle(function() return row[6] end) then
+        info("layout unexpected selector structure; no changes made"); return
+    end
+    local selection = selector_layout_state(row)
+    if not selection then info("layout native selection not recognized; no changes made"); return end
+    local widget = handle(function()
+        return api.toggle{title = "Probe", active = "NO", value = "OFF"}
+    end)
+    if not widget then info("layout toggle construction failed"); return end
+    local _, active = read(function() return widget.active end)
+    local _, value = read(function() return widget.value end)
+    if not (active == "NO" or active == "OFF" or active == false or active == 0 or active == "0")
+            or not (value == "OFF" or value == "NO" or value == 0 or value == false or value == "0") then
+        pcall(api.Destroy, widget)
+        info("layout test toggle is not confirmed inactive and off; no append"); return
+    end
+    attached_probe = {root = which, row = row, widget = widget, api = api, selection = selection}
+    local ok, result = pcall(api.Append, row, widget)
+    info("layout append=" .. (ok and type(result) or "failed"))
+    if not ok or result == false then
+        info("layout append not confirmed; use /chatprobe layout remove or restart"); return
+    end
+    -- VO's IUP implementation may not expose standard IupMap. Do not
+    -- manufacture a mapping operation or use a privileged fallback.
+    local appended = rawequal(result, row)
+        or rawequal(handle(function() return row[6] end), widget)
+    if api.Map and appended then
+        local mapped, map_result = pcall(api.Map, widget)
+        info("layout map=" .. (mapped and type(map_result) or "failed"))
+    elseif api.Map then info("layout map skipped; attachment not independently confirmed")
+    else info("layout map unavailable; testing append/refresh only") end
+    local refreshed, refresh_result = pcall(api.Refresh, row)
+    info("layout refresh=" .. ((refreshed and refresh_result ~= false) and "returned" or "failed"))
+    local selected = selector_layout_state(row)
+    info("layout native selection=" .. (selected == selection and "unchanged" or "changed-or-unavailable"))
+    if selected ~= selection then
+        info("layout removing test because native selection changed")
+        remove_selector_probe()
+        return
+    end
+    -- Numeric indexing may not reflect dynamic appends. This is diagnostic
+    -- only; the player must visually confirm the control is displayed.
+    local sixth = handle(function() return row[6] end)
+    info("layout sixth child=" .. (sixth and rawequal(sixth, widget) and "test-toggle" or "not-confirmed"))
+    info("layout look for disabled Probe; remove it before leaving this screen")
+end
+
 RegisterUserCommand("chatprobe", function(_, args)
     local command = args and args[1]
     if command == "scan" then scan()
     elseif command == "widgets" then inspect_widgets()
     elseif command == "commands" then commands(); binding_metadata()
     elseif command == "selector" then inspect_selector(args and args[2])
+    elseif command == "layout" then
+        if args and args[2] == "remove" then remove_selector_probe()
+        else append_selector_probe(args and args[2]) end
     elseif command == "start" then start()
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|remove] | start | open | stop | report") end
 end)
-info("loaded (phase 6); /chatprobe for help")
+info("loaded (phase 7); /chatprobe for help")

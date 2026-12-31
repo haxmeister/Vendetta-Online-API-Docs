@@ -5,6 +5,8 @@ prompts, separate local destination callbacks, and exact single-token
 fixture routing from ordinary plugin Lua. Phase 5 verified the trailing
 ASCII space for colored prompt activation. Actual key binding/menu,
 other UI contexts, and multi-word message preservation remain unverified.
+Phase 6 verified the native destination-selector structure and checkbox
+state reads on the PDA and station screens. Phase 7 tests layout only.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -463,6 +465,65 @@ invoke native callbacks, or send messages. Exposed functions do not
 establish permission to modify the game's live UI. The mock covers
 the standard and fallback traversal paths, redaction and unavailable
 roots. A live run is still required.
+
+### Phase 6 live findings — December 30, 2026
+
+The PDA and station roots expose the same 17-node structure. The
+native destination selector is a radio containing an hbox of five
+toggles (Sector, Channel, Group, Guild and System), with a different
+action callback on each. The two PDA scans showed Channel on and
+then System on, and the station scan showed System on. Callback IDs
+are local to each scan and do not prove equality between screens.
+
+VO exposes `iup.GetType`, `iup.Append`, `iup.Detach`, `iup.Refresh`,
+`iup.toggle` and `iup.radio`. `GetClassName`, `GetChildCount`,
+`GetChild` and `Insert` were not exposed. Numeric widget indexing
+worked on the existing hierarchy. Mutability of the native radio
+group and any dynamic indexing updates remain unverified.
+
+## Phase 7: temporary disabled toggle
+
+This optional experiment uses the verified built-in IUP hierarchy.
+It does not require a separate IUP library or a custom application
+window. The core chat path remains independent of IUP.
+
+While safely docked, open the station interface and run:
+
+~~~text
+/chatprobe layout station
+~~~
+
+Look for a disabled **Probe** checkbox after System. Take a screenshot
+or note whether it appeared, then immediately remove it:
+
+~~~text
+/chatprobe layout remove
+~~~
+
+Only after successful removal may the experiment be repeated on the
+navigation screen with `/chatprobe layout pda`.
+
+The probe first verifies the native radio group, five expected toggle
+labels, one selected destination, and exposed construction, append,
+detach, destroy and refresh functions. It creates only one disabled,
+off test toggle and has no chat-routing callback. If present and
+attachment is confirmed, the standard Map function is tried; otherwise
+only Append and Refresh are tested. These functions may differ from
+modern IUP in VO's game implementation. Numeric indexing may not
+reflect a dynamic append; a screenshot is required.
+
+The native selection is checked again after append and removal. No
+native action callbacks are invoked or overwritten, no input value
+is read, and no text is sent. If the selection changes, the probe
+attempts removal. A mock test covers the append and cleanup lifecycle
+and prevents duplicate appends. It cannot establish live rendering.
+
+Remove the test before leaving the screen, changing characters or
+reloading the interface. If removal fails or the screen behaves
+unexpectedly, restart the game. No persistent configuration is
+written. Because this is the first opt-in mutation of a game-owned
+widget tree, a native UI failure is possible. Do not test during flight
+or combat. This is not a Skynet implementation.
 
 ## Report results
 

@@ -318,5 +318,63 @@ run("selector", "station")
 contains("selector root unavailable")
 run("selector", "bad")
 contains("/chatprobe selector pda|station")
+-- Phase 7: explicitly opt in to one disabled test widget. The mock
+-- permits changes solely through the simulated plugin-owned widget API.
+local children = {}
+for i, title in ipairs({"Sector", "Channel", "Group", "Guild", "System"}) do
+    children[i] = guard({title = title, value = i == 5 and "ON" or "OFF",
+        action = selection_callback})
+    classes[children[i]] = "toggle"
+end
+local selector_row = guard(children)
+local selector_radio = guard({selector_row})
+mock.PDAChatArea = guard({guard({guard({selector_radio})})})
+classes[selector_row], classes[selector_radio] = "hbox", "radio"
+mock.iup.GetType = function(w) return classes[w] end
+local own_widget, created, appended, detached, destroyed, refreshed = nil, 0, 0, 0, 0, 0
+mock.iup.toggle = function(attrs)
+    assert(attrs.active == "NO" and attrs.value == "OFF" and attrs.action == nil)
+    created = created + 1
+    own_widget = guard(attrs)
+    classes[own_widget] = "toggle"
+    return own_widget
+end
+mock.iup.Append = function(parent, widget)
+    assert(parent == selector_row and widget == own_widget and not parent[6])
+    rawset(parent, 6, widget)
+    appended = appended + 1
+    return parent
+end
+mock.iup.Detach = function(widget)
+    assert(widget == own_widget and selector_row[6] == widget)
+    rawset(selector_row, 6, nil)
+    detached = detached + 1
+end
+mock.iup.Refresh = function(parent)
+    assert(parent == selector_row)
+    refreshed = refreshed + 1
+end
+run("layout", "pda")
+contains("layout required API unavailable: Destroy")
+assert(created == 0)
+mock.iup.Destroy = function(widget)
+    assert(widget == own_widget and not selector_row[6])
+    destroyed = destroyed + 1
+end
+run("layout", "station")
+assert(created == 0)
+run("layout", "pda")
+contains("layout sixth child=test-toggle")
+contains("layout native selection=unchanged")
+assert(created == 1 and appended == 1 and refreshed == 1)
+assert(selector_row[6] == own_widget)
+run("layout", "pda")
+assert(created == 1 and appended == 1)
+run("layout", "remove")
+contains("layout removed refresh=returned")
+assert(detached == 1 and destroyed == 1 and refreshed == 2)
+assert(selector_row[6] == nil and selector_row[5].value == "ON")
+run("layout", "remove")
+assert(destroyed == 1)
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")
