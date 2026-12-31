@@ -520,5 +520,32 @@ run("layout", "remove")
 assert(detached == 5 and destroyed == 5 and refreshed == 10)
 assert(selector_row[5].imcheck == "native-solid-reference")
 assert(selector_row[6] == nil and selector_row[5].action == selection_callback)
+-- Phase 12: route metadata only. Neither editor value nor callbacks
+-- may be read as text or executed.
+local route_container = guard({chatmode = "CHANNEL", channel = 100,
+    destination = "PRIVATE_DESTINATION_METADATA", unrelated = "PRIVATE_CONTAINER_TEXT",
+    sendchat = selection_callback})
+local route_entry = guard({chatcontainer = route_container, action = selection_callback})
+local other_entry = guard({action = selection_callback})
+rawset(mock.PDAChatArea, 2, guard({false, route_entry}))
+mock.StationChatArea = guard({mock.PDAChatArea[1], guard({false, other_entry})})
+run("routing", "pda")
+contains("routing container.chatmode=string route=channel")
+contains("routing container.channel=number")
+contains("routing container.destination=string value=redacted")
+contains("routing editor same general=N hud=N other=N")
+contains("routing editor action same other=Y")
+selector_row[5].value = "OFF"
+selector_row[2].value = "ON"
+route_container.chatmode = "SECTOR"
+route_container.channel = 101
+run("routing", "pda")
+contains("routing container.chatmode=string route=sector change=different")
+contains("routing container.channel=number change=different")
+contains("routing entry.action=function change=same")
+absent("PRIVATE_DESTINATION_METADATA")
+absent("PRIVATE_CONTAINER_TEXT")
+run("routing", "bogus")
+contains("/chatprobe routing pda|station")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

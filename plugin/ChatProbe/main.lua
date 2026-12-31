@@ -1045,12 +1045,105 @@ local function append_selector_probe(which, enabled, styled, factory, solid)
     else info("layout look for disabled Probe; remove it before leaving this screen") end
 end
 
+-- Phase 12: inspect route-related metadata of the existing native
+-- station/PDA editor. No editor value, native callback invocation,
+-- event synthesis, or chat submission. Compare across manual scans.
+local routing_history = {}
+local route_names = {
+    sector = true, channel = true, group = true, guild = true,
+    system = true, station = true, mission = true, user = true,
+    private = true, public = true, alliance = true,
+    chat_msg_sector = true, chat_msg_channel = true, chat_msg_group = true,
+    chat_msg_guild = true, chat_msg_system = true, chat_msg_station = true,
+}
+local routing_fields = {
+    "action", "k_any", "keypress_cb", "enter_cb", "action_cb",
+    "valuechanged_cb", "getfocus_cb", "killfocus_cb",
+    "send", "sendchat", "setchannel", "setmode", "setdestination",
+    "set_chat_type", "set_chat_mode", "set_chat_destination",
+    "chat_type", "chatmode", "chat_mode", "chattype", "chat_type_id",
+    "chatdest", "chat_destination", "chatdestination", "destination",
+    "dst", "dsttype", "mode", "channel", "current_channel", "currentchannel",
+    "selectedchannel", "selected_channel", "send_cb", "submit_cb",
+}
+
+local function inspect_routing(which)
+    if which ~= "pda" and which ~= "station" then
+        info("/chatprobe routing pda|station"); return
+    end
+    if attached_probe then
+        info("routing remove layout test or restart first"); return
+    end
+    local getroot = selector_roots[which]
+    local entry = handle(function() return getroot()[2][2] end)
+    local row = handle(function() return getroot()[1][1][1][1] end)
+    if not entry or not row then info("routing native structure unavailable"); return end
+    local selected = selector_layout_state(row)
+    info("routing begin root=" .. which .. " native=" .. (selected or "unknown"))
+    local _, container = read(function() return entry.chatcontainer end)
+    local ck = type(container)
+    info("routing editor=" .. type(entry) .. " chatcontainer=" .. ck)
+    if ck == "table" then
+        info("routing chatcontainer keys " .. keys(container))
+    end
+    local previous = routing_history[which]
+    local current = {}
+    local function inspect(label, object)
+        if not object then return end
+        for _, field in ipairs(routing_fields) do
+            local kind, value = read(function() return object[field] end)
+            if kind ~= "nil" and kind ~= "unavailable" then
+                local id = label .. "." .. field
+                local line = "routing " .. id .. "=" .. kind
+                -- Compare functions and numeric/boolean metadata in memory.
+                -- Never retain arbitrary strings or print numeric IDs.
+                if kind == "function" or kind == "number" or kind == "boolean" then
+                    current[id] = value
+                    if previous and previous[id] ~= nil then
+                        line = line .. " change=" .. (rawequal(value, previous[id]) and "same" or "different")
+                    end
+                elseif kind == "string" then
+                    local normalized = string.lower(value)
+                    if route_names[normalized] then
+                        line = line .. " route=" .. normalized
+                        current[id] = normalized
+                        if previous and previous[id] ~= nil then
+                            line = line .. " change=" .. (normalized == previous[id] and "same" or "different")
+                        end
+                    else
+                        line = line .. " value=redacted"
+                    end
+                end
+                info(line)
+            end
+        end
+    end
+    inspect("entry", entry)
+    if ck == "table" or ck == "userdata" then inspect("container", container) end
+    -- Check other exposed editor handles without holding game widgets
+    -- beyond this synchronous command.
+    local general = handle(function() return GeneralChatPanel.chatentry end)
+    local hud = handle(function() return HUD.chatcontainer.chatentry end)
+    local other = handle(function()
+        if which == "pda" then return StationChatArea[2][2] end
+        return PDAChatArea[2][2]
+    end)
+    info("routing editor same general=" .. same(entry, general)
+        .. " hud=" .. same(entry, hud) .. " other=" .. same(entry, other))
+    local _, own_action = read(function() return entry.action end)
+    local _, other_action = read(function() return other.action end)
+    info("routing editor action same other=" .. same(own_action, other_action))
+    routing_history[which] = current
+    info("routing end root=" .. which)
+end
+
 RegisterUserCommand("chatprobe", function(_, args)
     local command = args and args[1]
     if command == "scan" then scan()
     elseif command == "widgets" then inspect_widgets()
     elseif command == "commands" then commands(); binding_metadata()
     elseif command == "selector" then inspect_selector(args and args[2])
+    elseif command == "routing" then inspect_routing(args and args[2])
     elseif command == "layout" then
         if args and args[2] == "remove" then remove_selector_probe()
         elseif args and args[2] == "status" then
@@ -1067,6 +1160,6 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | routing [pda|station] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
 end)
-info("loaded (phase 11); /chatprobe for help")
+info("loaded (phase 12); /chatprobe for help")

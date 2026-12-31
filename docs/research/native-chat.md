@@ -13,7 +13,8 @@ tested reuse of exposed appearance references on the test toggle only;
 the user confirmed matching initial appearance, but no visible checked state.
 Phase 10 confirmed the game's historical stationtoggle factory works,
 with a visible checked state using a checkmark instead of a solid fill.
-This appearance is acceptable; Phase 11 is an optional final image-reference test.
+Phase 11 verified the native checked-state image references and the researcher
+confirmed the resulting toggle matches visually. Phase 12 examines editor routing.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -717,6 +718,52 @@ the already accepted stationtoggle factory appearance instead of
 spending further effort on styling. Mock tests cover missing or
 inconsistent references and a factory overriding an input reference.
 Visual confirmation is still required.
+
+### Phase 11 live findings — December 30, 2026
+
+Both IMCHECK and IMCHECKINACTIVE were shared across the five original
+native destination toggles and matched on the factory-created test
+widget after assignment. Append, Map and Refresh returned, and
+the original native selection remained unchanged. The researcher
+confirmed the test control visually matches the others including the
+filled selected square. This is reuse of native engine resources,
+not an exported image or a recreated UI. The supplied log records
+the append, but does not record removal. The accepted appearance is
+now sufficient; no further styling investigation is needed.
+
+## Phase 12: observe native editor routing metadata
+
+Before starting, remove the previous test control or restart the
+game. With the native station Chat area open and Channel selected,
+run the following using the game console:
+
+~~~text
+/chatprobe routing station
+~~~
+
+Choose Sector using the native selector, then repeat the command.
+Repeat once more on Group or Guild if available, without sending
+a message. Repeat in flight with Navigation open using:
+
+~~~text
+/chatprobe routing pda
+~~~
+
+This read-only probe checks the already observed native editor and
+selector paths, reports selection, the immediate chatcontainer keys
+and known metadata/callback types. It reports explicitly allowlisted
+destination words and whether numeric metadata or callback identity
+changed relative to the prior scan for that screen. Unknown strings
+are redacted and numbers are not printed. It compares editor and
+action identities with the exposed HUD, general or other native
+editor handles. It does not read editor value, inspect chat text/logs,
+call callbacks, synthesize input, send a message or modify native
+routing. It refuses to run while the temporary layout test is attached.
+
+The mock confirms metadata comparisons and redaction without calling
+any game callbacks. Only live results can establish whether the
+destination state is exposed and how selection affects routing.
+The core plugin is unchanged.
 
 ## Report results
 
