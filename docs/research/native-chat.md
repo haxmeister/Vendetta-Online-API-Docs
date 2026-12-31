@@ -14,7 +14,9 @@ the user confirmed matching initial appearance, but no visible checked state.
 Phase 10 confirmed the game's historical stationtoggle factory works,
 with a visible checked state using a checkmark instead of a solid fill.
 Phase 11 verified the native checked-state image references and the researcher
-confirmed the resulting toggle matches visually. Phase 12 examines editor routing.
+confirmed the resulting toggle matches visually. Phase 12 verified stable editor/action identity across station destination
+changes; no destination metadata was found in the inspected fields.
+Phase 13 reuses the existing direct activation probe while docked.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -764,6 +766,48 @@ The mock confirms metadata comparisons and redaction without calling
 any game callbacks. Only live results can establish whether the
 destination state is exposed and how selection affects routing.
 The core plugin is unchanged.
+
+### Phase 12 live findings — December 30, 2026
+
+Switching Channel to Sector changed the native radio selection as
+expected. In both scans StationChatArea[2][2] was identical to
+GeneralChatPanel.chatentry and distinct from the HUD and PDA editor
+handles. The native station editor exposed an action function that
+compared equal between scans and to the PDA editor's action function.
+The chatcontainer had six keys: chatentry, chattext, log, reset,
+update_cb and vbox. None of the inspected route-named fields exposed
+an actionable destination. These observations do not reveal the
+actual internal destination state or the action's submission behavior.
+
+## Phase 13: try direct native activation while docked
+
+No new probe code is needed for this experiment. With any temporary
+layout toggle removed and the station interface open, use the
+existing Phase 5 trace and colored local opener:
+
+~~~text
+/chatprobe start
+/chatprobe_alliance
+~~~
+
+Observe where the custom labeled input appears and which editor is
+focused. Only if the visible input is clearly a **ProbeAlliance:**
+prompt, enter exactly `chatprobe-alliance` (the fixed harmless
+local test fixture) and press Enter. Otherwise cancel without
+entering text. Stop the trace:
+
+~~~text
+/chatprobe stop
+~~~
+
+The existing test handlers do not send chat or connect to the
+network. The event trace reports editor identity, focus and whether
+the local fixture reached the registered command. Do not submit
+real chat or assume that an event handler being callable implies it
+sets the existing station editor's route. If the event opens a
+separate editor or the fixture is not routed locally, a different
+approach needs investigation. No native callback replacement is
+attempted by this test.
 
 ## Report results
 
