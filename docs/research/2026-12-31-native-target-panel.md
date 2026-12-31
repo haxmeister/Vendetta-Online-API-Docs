@@ -1,4 +1,4 @@
-# Native target panel: first live capture
+# Native target panel: live captures
 
 Date: December 31, 2026.
 
@@ -59,3 +59,43 @@ widgets, callbacks, timers or network functions will be used.
 
 This will help identify a possible insertion point for a later, separately
 approved visual experiment. No production Skynet changes have been made.
+
+## Second live capture: parent layout
+
+Two complete v2 snapshots with selected targets reported the same 31-widget
+layout. The v2 section had no Lua errors. The earlier v1 errors still appeared
+in the cumulative log.
+
+The target name, health, shield, distance, ping, nation and ship-type handles
+all lead to the same vbox. Its immediate children, in order, were:
+
+```text
+frame (256x88 raster, expand=NO)
+  vbox (expand=HORIZONTAL)
+    hbox (name label and HUD.targetname)
+    hbox (health label and zbox with native health/shield display)
+    hbox (distance label, HUD.targetdistance, HUD.targetpingstatus)
+    hbox (nation label and HUD.targetnation)
+    hbox (ship label and HUD.targetshiptype)
+```
+
+The frame itself was inside a zbox and then a vbox. The candidate insertion
+point is the common inner vbox, reachable via two GetParent calls from
+HUD.targetname. PDATargetInfo was a separate vbox with five hbox children.
+
+The observed IUP functions include label, Append, Map, Refresh, Detach and
+Destroy; Insert, GetChildCount and GetChild were nil. Only type reads were
+performed for the mutation functions. GetParent and one-based child indexing
+worked for the live handles.
+
+### Proposed next experiment (awaiting agreement)
+
+Append a sixth, plugin-owned test row to the verified inner vbox, without
+modifying or replacing any of the five native rows. Use a manual command for
+attachment and another for removal. First check if the frame will fit the
+extra row on its own: the observed 256x88 raster and expand=NO do not prove
+whether the height is a fixed constraint or the result of layout. If the row
+is clipped, remove it and investigate sizing separately.
+
+The visual experiment is not yet implemented. Keep it separate from production
+Skynet and from the standings cache until the basic layout is verified.
