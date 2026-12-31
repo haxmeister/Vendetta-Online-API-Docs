@@ -1,24 +1,11 @@
 # Native target panel probe
 
-This is a standalone, read-only plugin for studying the native target
-information UI. It is not part of Skynet and does not need a Skynet login,
-TCP, RmlUi or privileged Lua.
+This is a standalone plugin for studying the native target information
+UI. It is not part of Skynet and does not need a Skynet login, TCP, RmlUi
+or privileged Lua.
 
-The first live capture is documented in
+The first two live captures are documented in
 [the research notes](../../docs/research/2026-12-31-native-target-panel.md).
-
-The second probe reads the parent chain of the known flight HUD target
-widgets. It prints a short ID for each widget, so you can tell when
-different labels share a parent. For the closest three ancestors, it
-also lists the immediate children in order. IDs are only valid within
-one snapshot. The probe checks whether a few native IUP functions exist
-without calling any functions that could change the UI.
-
-Widget and target text are not printed. A "target-match" means the
-string contains the current target name. The probe does not call widget
-factories, create or modify widgets, hook callbacks, register event
-watchers, start timers, send data or read the Skynet cache. Handles are
-not saved between snapshots.
 
 ## Install or update
 
@@ -32,23 +19,49 @@ cp plugin/TargetProbe/main.lua "$HOME/.vendetta/plugins/TargetProbe/main.lua"
 Adjust the plugin directory if your installation uses another path.
 Reload the game interface or restart the game.
 
-## Second live test
+## Third live test: add and remove one label
 
 In a safe area in space, select a target and run:
+
+```text
+/targetprobe add
+```
+
+The probe checks the five native target rows before attaching a new label
+that says "Skynet: Test label". It does not edit the native rows, change
+the frame size or use any Skynet data.
+
+Check if the new row is visible, if it overlaps existing text, and if the
+native target panel is still working. Send a screenshot if possible.
+
+Remove the test label before changing screens, docking or reloading:
+
+```text
+/targetprobe remove
+```
+
+If the new label is clipped or does not fit, remove it and send the log.
+Do not adjust the native frame manually during this test.
+
+The probe refuses unfamiliar layouts and avoids touching obsolete HUD
+handles if the game rebuilds the interface. If it reports a failed or
+uncertain removal, reload the interface rather than retrying edits.
+
+## Read-only snapshot
 
 ```text
 /targetprobe
 ```
 
-The output should start with "BEGIN layout snapshot v2". Send the lines
-from BEGIN to END and any Lua errors. The probe intentionally does not
-print raw target names or widget text, but other plugins/game output
-in a full log may contain private data.
+The snapshot lists known native HUD target widgets, their parent chains
+and the immediate children of nearby containers. It assigns temporary
+IDs to show which labels share a parent. It does not print player names
+or widget text. Other plugins or game output in a full log may contain
+private data.
 
-If this works, repeat with no target and with the PDA/nav screen open.
-The tree reads have depth, node and child limits. A failed or blocked
-read is not proof that a widget does not exist. Protected Lua calls
-catch Lua errors but cannot guarantee native code will never crash.
+The tree reads have depth, node and child limits. A blocked read is not
+proof that a widget does not exist. Protected Lua calls catch Lua errors
+but cannot guarantee that native code never crashes.
 
 Remove the TargetProbe folder and reload the interface to uninstall.
 
@@ -60,5 +73,6 @@ From the repo root:
 texlua t/mock-target-probe.lua
 ```
 
-This tests parent chains, shared widget IDs, blocked globals, and the
-userdata guard. It does not verify behavior in a live game client.
+This tests snapshots, userdata guards, verified layout matching, add/remove,
+duplicate prevention, rollback on map failure and stale-handle detection.
+It cannot confirm behavior in a live game client.

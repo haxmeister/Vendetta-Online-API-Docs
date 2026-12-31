@@ -18,7 +18,7 @@ local function widget(kind, title, ...)
 end
 
 local function native(w)
-    if type(w) ~= "userdata" or not attrs[w] then
+    if type(w) ~= "userdata" or not attrs[w] or attrs[w].destroyed then
         invalid_calls = invalid_calls + 1
         error("iup handle expected")
     end
@@ -89,6 +89,131 @@ assert(out:find("GetTargetInfo: 0 returns", 1, true))
 assert(out:find("END layout snapshot; missing read API", 1, true))
 assert(not out:find("unexpected read error", 1, true))
 assert(factory_calls == 0 and invalid_calls == 0)
+
+-- Exact native layout captured by the second live probe.
+local function visual_environment()
+    local name = widget("label", "Private Pilot")
+    local health = widget("progressbar", "Health")
+    local distance = widget("label", "100m")
+    local ping = widget("label", "Ping")
+    local nation = widget("label", "Nation")
+    local ship = widget("label", "Ship")
+    local rows = {
+        widget("hbox", nil, widget("label", "Name:"), name),
+        widget("hbox", nil, widget("label", "Health:"), widget("zbox", nil, health)),
+        widget("hbox", nil, widget("label", "Distance:"), distance, ping),
+        widget("hbox", nil, widget("label", "Nation:"), nation),
+        widget("hbox", nil, widget("label", "Ship:"), ship),
+    }
+    local panel = widget("vbox", nil, (table.unpack or unpack)(rows))
+    local frame = widget("frame", nil, panel)
+    attrs[frame].rastersize = "256x88"
+    local changes = {}
+    local function changed(name) changes[#changes + 1] = name end
+    local api = {
+        GetType = function(w) return native(w).kind end,
+        GetParent = function(w) return native(w).parent end,
+        label = function(opts)
+            changed("label")
+            local w = widget("label", opts.title)
+            attrs[w].expand, attrs[w].fgcolor = opts.expand, opts.fgcolor
+            return w
+        end,
+        Append = function(parent, child)
+            changed("append")
+            local p, c = native(parent), native(child)
+            assert(not c.parent)
+            p[#p + 1], c.parent = child, parent
+            return parent
+        end,
+        Map = function(w) native(w); changed("map"); return 0 end,
+        Refresh = function(w) native(w); changed("refresh") end,
+        Detach = function(w)
+            changed("detach")
+            local c = native(w)
+            local p = native(c.parent)
+            for i, child in ipairs(p) do
+                if child == w then table.remove(p, i); break end
+            end
+            c.parent = nil
+        end,
+        Destroy = function(w)
+            changed("destroy")
+            local c = native(w)
+            assert(not c.parent, "must detach before destroying")
+            c.destroyed = true
+        end,
+    }
+    local env = {
+        HUD = {targetname = name, targethealth = health, targetdistance = distance,
+            targetpingstatus = ping, targetnation = nation, targetshiptype = ship},
+        GetTargetInfo = function() return "Private Pilot" end,
+        iup = api,
+    }
+    return env, panel, rows, frame, changes
+end
+
+local function run(action)
+    command("targetprobe", {action})
+end
+
+local function check_rows(panel, rows)
+    for i, row in ipairs(rows) do assert(panel[i] == row, "native row changed") end
+end
+
+lines, command = {}, nil
+local env, panel, rows, frame, changes = visual_environment()
+install(env)
+assert(#changes == 0, "must not change UI on load")
+run("snapshot")
+assert(#changes == 0, "snapshot must be read-only")
+run("add")
+assert(table.concat(changes, ",") == "label,append,map,refresh")
+local test_label = panel[6]
+assert(test_label and test_label.title == "Skynet: Test label")
+assert(attrs[frame].rastersize == "256x88", "must not edit frame size")
+check_rows(panel, rows)
+run("add")
+assert(panel[6] == test_label and #changes == 4, "no duplicate rows")
+env.GetTargetInfo = function() end
+run("remove")
+assert(not panel[6] and attrs[test_label].destroyed)
+assert(table.concat(changes, ",") == "label,append,map,refresh,detach,destroy,refresh")
+assert(output():find("five native rows verified", 1, true))
+check_rows(panel, rows)
+
+-- Refuse to attach when an unexpected sixth row already exists.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+attrs[panel][6] = widget("label", "Existing plugin row")
+install(env)
+run("add")
+assert(#changes == 0)
+assert(output():find("nothing changed", 1, true))
+
+-- A failed map must roll back the plugin-owned, verified row.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.iup.Map = function(w) native(w); changes[#changes + 1] = "map-fail"; return false end
+install(env)
+run("add")
+assert(not panel[6])
+assert(table.concat(changes, ",") == "label,append,map-fail,detach,destroy,refresh")
+check_rows(panel, rows)
+
+-- If the game replaces the HUD, never operate on the old handles.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+install(env)
+run("add")
+local replaced = visual_environment()
+env.HUD = replaced.HUD
+local count = #changes
+run("remove")
+assert(#changes == count and panel[6], "must not detach stale handles")
+assert(output():find("no handles touched", 1, true))
+assert(factory_calls == 0 and invalid_calls == 0)
+assert(not output():find("unexpected error", 1, true))
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

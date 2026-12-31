@@ -1,5 +1,5 @@
--- Standalone, read-only VO target UI research probe (second live test).
--- No factory calls, UI changes, event watches, timers or network access.
+-- Standalone VO target UI research probe (third live test).
+-- Snapshot is read-only. Only explicit add/remove commands modify the UI.
 local function log(message)
     print("[TargetProbe] " .. message)
 end
@@ -141,8 +141,185 @@ local function snapshot()
         .. (#nodes >= max_nodes and " (node limit)" or ""))
 end
 
-RegisterUserCommand("targetprobe", function()
-    local ok = pcall(snapshot)
-    if not ok then log("Snapshot stopped by an unexpected read error") end
+-- The visual experiment owns one label. Never mutate native attributes,
+-- hook native callbacks, or use handles from a replaced HUD.
+local owned
+
+local function call(fn, ...)
+    local ok, result = pcall(fn, ...)
+    return ok and result ~= false, result
+end
+
+local function visual_api()
+    local api = read(function() return iup end)
+    if not api then return end
+    for _, key in ipairs({"GetType", "GetParent", "label", "Append", "Map",
+        "Refresh", "Detach", "Destroy"}) do
+        if type(read(function() return api[key] end)) ~= "function" then return end
+    end
+    return api
+end
+
+local function kind(api, w, expected)
+    return type(w) == "userdata"
+        and read(function() return api.GetType(w) end) == expected
+end
+
+local function parent(api, w, expected)
+    if type(w) ~= "userdata" then return end
+    local p = read(function() return api.GetParent(w) end)
+    if kind(api, p, expected) then return p end
+end
+
+local function at(w, i)
+    return read(function() return w[i] end)
+end
+
+-- Match the live-captured five-row flight HUD, not a guessed position
+-- or a PDA/dialog that happens to contain a similar label.
+local function layout(api)
+    local hud = read(function() return HUD end)
+    if type(hud) ~= "table" then return end
+    local name = read(function() return hud.targetname end)
+    local ship = read(function() return hud.targetshiptype end)
+    local nation = read(function() return hud.targetnation end)
+    local distance = read(function() return hud.targetdistance end)
+    local ping = read(function() return hud.targetpingstatus end)
+    local health = read(function() return hud.targethealth end)
+    for _, w in ipairs({name or false, ship or false, nation or false,
+        distance or false, ping or false}) do
+        if not kind(api, w, "label") then return end
+    end
+    if not kind(api, health, "progressbar") then return end
+    local nr = parent(api, name, "hbox")
+    local sr = parent(api, ship, "hbox")
+    local fr = parent(api, nation, "hbox")
+    local dr = parent(api, distance, "hbox")
+    local hb = parent(api, health, "zbox")
+    local hr = hb and parent(api, hb, "hbox")
+    if not nr or not sr or not fr or not dr or not hr then return end
+    local panel = parent(api, nr, "vbox")
+    if not panel then return end
+    local frame = parent(api, panel, "frame")
+    if not frame or at(frame, 1) ~= panel then return end
+    local rows = {nr, hr, dr, fr, sr}
+    for i, row in ipairs(rows) do
+        if at(panel, i) ~= row or parent(api, row, "vbox") ~= panel then return end
+        if not kind(api, at(row, 1), "label") then return end
+    end
+    if at(nr, 2) ~= name or at(sr, 2) ~= ship or at(fr, 2) ~= nation
+        or at(dr, 2) ~= distance or at(dr, 3) ~= ping
+        or at(hr, 2) ~= hb or at(hb, 1) ~= health then return end
+    return {panel = panel, frame = frame, rows = rows, api = api}
+end
+
+local function unchanged(r)
+    local current = layout(r.api)
+    if not current or current.panel ~= r.panel or current.frame ~= r.frame then return false end
+    for i, row in ipairs(r.rows) do
+        if current.rows[i] ~= row then return false end
+    end
+    return true
+end
+
+local function dimensions(r, stage)
+    log(stage .. ": frame raster=" .. layout_value(read(function() return r.frame.rastersize end))
+        .. " panel raster=" .. layout_value(read(function() return r.panel.rastersize end)))
+end
+
+local function attached(r)
+    return unchanged(r) and at(r.panel, 6) == r.label and at(r.panel, 7) == nil
+        and parent(r.api, r.label, "vbox") == r.panel
+end
+
+local function remove_row()
+    local r = owned
+    if not r then log("No test label is installed"); return end
+    if not attached(r) then
+        log("HUD or test row changed; no handles touched. Reload the interface to reset.")
+        return
+    end
+    local api = r.api
+    if not call(api.Detach, r.label) then
+        log("Detach failed; reload the interface to reset")
+        return
+    end
+    local ok, p = pcall(api.GetParent, r.label)
+    if not ok or p ~= nil or not unchanged(r) or at(r.panel, 6) ~= nil then
+        log("Detach could not be verified; reload the interface to reset")
+        return
+    end
+    if not call(api.Destroy, r.label) then
+        log("Destroy failed; reload the interface to reset")
+        return
+    end
+    owned = nil
+    if not call(api.Refresh, r.panel) or not unchanged(r) or at(r.panel, 6) ~= nil then
+        log("Removed label, but layout refresh could not be verified; reload the interface")
+        return
+    end
+    dimensions(r, "after removal")
+    log("Test label removed; five native rows verified")
+end
+
+local function add_row()
+    if owned then log("A test label is already tracked; /targetprobe remove first"); return end
+    local target = read(function() return GetTargetInfo() end)
+    if type(target) ~= "string" or target == "" then log("Select a target in space first"); return end
+    local api = visual_api()
+    if not api then log("Native IUP edit functions unavailable"); return end
+    local r = layout(api)
+    if not r or at(r.panel, 6) ~= nil then
+        log("Expected unmodified five-row flight HUD not found; nothing changed")
+        return
+    end
+    dimensions(r, "before append")
+    local w = read(function()
+        return api.label({title = "Skynet: Test label", expand = "HORIZONTAL",
+            fgcolor = "86 221 230"})
+    end)
+    if not kind(api, w, "label") then log("Test label creation could not be verified; reload interface"); return end
+    r.label, owned = w, r
+    local ok = call(api.Append, r.panel, w)
+    if not ok or not attached(r) then
+        if attached(r) then
+            log("Append returned failure; removing verified test row")
+            remove_row()
+        else
+            -- Only destroy a newly created handle if it is demonstrably
+            -- detached and we can still recognize the original layout.
+            local read_ok, p = pcall(api.GetParent, w)
+            if read_ok and p == nil and unchanged(r) and at(r.panel, 6) == nil then
+                if call(api.Destroy, w) then owned = nil end
+            end
+            log("Append could not be verified; " .. (owned and
+                "reload the interface to reset" or "no row installed"))
+        end
+        return
+    end
+    local mapped, result = call(api.Map, w)
+    if not mapped or (type(result) == "number" and result ~= 0)
+        or not call(api.Refresh, r.panel) or not attached(r) then
+        log("Map or refresh failed; attempting to remove the verified test row")
+        remove_row()
+        return
+    end
+    dimensions(r, "after append")
+    log("Test label raster=" .. layout_value(read(function() return w.rastersize end))
+        .. " visible=" .. layout_value(read(function() return w.visible end)))
+    log("Test label appended; five native rows unchanged. Check for clipping; /targetprobe remove")
+end
+
+RegisterUserCommand("targetprobe", function(_, args)
+    local action = args and args[1]
+    local fn = snapshot
+    if action == "add" then fn = add_row
+    elseif action == "remove" then fn = remove_row
+    elseif action and action ~= "snapshot" then
+        log("Usage: /targetprobe [snapshot|add|remove]")
+        return
+    end
+    local ok = pcall(fn)
+    if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("layout probe v2 loaded; /targetprobe takes a read-only snapshot")
+log("visual probe v3 loaded; /targetprobe [snapshot|add|remove]")

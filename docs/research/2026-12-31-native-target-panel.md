@@ -88,7 +88,7 @@ Destroy; Insert, GetChildCount and GetChild were nil. Only type reads were
 performed for the mutation functions. GetParent and one-based child indexing
 worked for the live handles.
 
-### Proposed next experiment (awaiting agreement)
+### Proposed visual experiment (approved)
 
 Append a sixth, plugin-owned test row to the verified inner vbox, without
 modifying or replacing any of the five native rows. Use a manual command for
@@ -97,5 +97,34 @@ extra row on its own: the observed 256x88 raster and expand=NO do not prove
 whether the height is a fixed constraint or the result of layout. If the row
 is clipped, remove it and investigate sizing separately.
 
-The visual experiment is not yet implemented. Keep it separate from production
-Skynet and from the standings cache until the basic layout is verified.
+The visual experiment is kept separate from production Skynet and from the
+standings cache until the basic layout is verified.
+
+## Visual probe v3 (awaiting live test)
+
+The test is manual: /targetprobe add appends one plugin-owned native IUP
+label to the verified five-row flight HUD; /targetprobe remove detaches and
+destroys that label. The original snapshot command is still read-only.
+The test does not edit frame size, replace the five native rows, hook
+callbacks, register event watchers or use Skynet data.
+
+Before appending, the probe checks the known native target labels, health
+progress bar, their parent rows, common vbox and frame. It refuses unknown
+layouts or duplicate rows. It reports frame/label layout values before and
+after the changes. If the row is clipped, remove it rather than resizing
+the native frame in this test.
+
+Local mocks passed, including the exact layout, duplicate prevention,
+successful removal, map failure rollback, and HUD replacement. Live
+attachment and removal are not yet verified.
+
+## Separate target interaction window
+
+The user reports that pressing K in-game opens a window with target
+information and buttons to interact with that target. This window is a
+separate investigation candidate. We do not yet know which Lua global or
+IUP container owns it, or whether PDATargetInfo appears within it. Observe
+the window with the read-only probe and identify its native controls before
+considering an extension. No key binding or interaction button is changed
+by the visual probe.
+
