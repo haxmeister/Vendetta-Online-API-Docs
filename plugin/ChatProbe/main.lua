@@ -1137,6 +1137,129 @@ local function inspect_routing(which)
     info("routing end root=" .. which)
 end
 
+-- Phase 14: explicitly opt in to a bounded, pass-through observer
+-- on the current station/PDA editor. This is not a routing override.
+-- The original callback receives the original arguments and return
+-- values; only a fixed locally registered slash-command fixture is
+-- recognized. The user must not enter real chat while recording.
+local input_probe
+local INPUT_FIXTURE = "/chatprobe input_fixture"
+local function is_input_fixture(value)
+    return value == INPUT_FIXTURE or value == string.sub(INPUT_FIXTURE, 2)
+end
+
+local function finish_input_probe(reason)
+    local probe = input_probe
+    if not probe then info("input no active test"); return end
+    input_probe = nil -- a leftover wrapper, if any, remains a pass-through
+    if probe.timer then pcall(function() probe.timer:Kill() end) end
+    for _, event in ipairs(probe.events) do
+        pcall(UnregisterEvent, probe.observer, event)
+    end
+    local current = handle(function() return selector_roots[probe.root]()[2][2] end)
+    local restored = false
+    if current and rawequal(current, probe.entry) then
+        local _, action = read(function() return current.action end)
+        if rawequal(action, probe.wrapper) then
+            pcall(function() current.action = probe.original end)
+            local _, after = read(function() return current.action end)
+            restored = rawequal(after, probe.original)
+        elseif rawequal(action, probe.original) then restored = true
+        end
+    end
+    info("input finished reason=" .. reason .. " restored=" .. (restored and "yes" or "not-confirmed"))
+    if not restored then info("input restart the game; no other callback was overwritten") end
+    info("input trace calls=" .. probe.calls .. " dropped=" .. probe.dropped
+        .. " local-fixture=" .. (probe.local_fixture and "received" or "not-seen"))
+    for i, line in ipairs(probe.lines) do info("input " .. i .. " " .. line) end
+end
+
+local function start_input_probe(which)
+    if which ~= "pda" and which ~= "station" then
+        info("/chatprobe input station|pda|stop"); return
+    end
+    if input_probe or attached_probe or running then
+        info("input stop other tests first"); return
+    end
+    local entry = handle(function() return selector_roots[which]()[2][2] end)
+    local general = handle(function() return GeneralChatPanel.chatentry end)
+    if not entry or not general or not rawequal(entry, general) then
+        info("input expected active native editor unavailable"); return
+    end
+    local _, class = read(function() return iup.GetType(entry) end)
+    local kind, original = read(function() return entry.action end)
+    if class ~= "text" or kind ~= "function" then
+        info("input unexpected native editor or action"); return
+    end
+    local _, enter_key = read(function() return iup.K_CR end)
+    local _, escape_key = read(function() return iup.K_ESC end)
+    local probe = {root = which, entry = entry, original = original,
+        lines = {}, calls = 0, dropped = 0, events = {}, observer = {}}
+    probe.wrapper = function(self, ...)
+        if input_probe == probe and rawequal(self, probe.entry) then
+            -- Diagnostics must never change the normal callback behavior,
+            -- even if the inspection itself encounters an error.
+            pcall(function(...)
+                probe.calls = probe.calls + 1
+                if #probe.lines >= 80 then probe.dropped = probe.dropped + 1; return end
+                local argc, shape, matches = select("#", ...), {}, {}
+                local first = (...)
+                local key = "other"
+                if type(first) == "number" then
+                    if first == enter_key or first == 13 then key = "return"
+                    elseif first == escape_key or first == 27 then key = "escape" end
+                end
+                for i = 1, math.min(argc, 6) do
+                    local arg = select(i, ...)
+                    shape[i] = type(arg)
+                    if is_input_fixture(arg) then matches[#matches + 1] = tostring(i) end
+                end
+                local line = "argc=" .. argc .. " types=" .. table.concat(shape, ",")
+                    .. " key=" .. key
+                    .. " fixture-args=" .. (#matches > 0 and table.concat(matches, ",") or "none")
+                -- The explicit test is restricted to this local command.
+                -- Compare the editor value only at the candidate Enter
+                -- callback; do not record its raw value or arbitrary text.
+                if key == "return" then
+                    local vk, value = read(function() return self.value end)
+                    line = line .. " editor-fixture=" .. (vk == "string"
+                        and (is_input_fixture(value) and "match" or "not-matched") or vk)
+                end
+                probe.lines[#probe.lines + 1] = line
+            end, ...)
+        end
+        return original(self, ...)
+    end
+    function probe.observer:OnEvent(event)
+        if input_probe == probe then finish_input_probe(event) end
+    end
+    input_probe = probe
+    for _, event in ipairs({"PLAYER_LOGGED_OUT", "UNLOAD_INTERFACE"}) do
+        local ok, result = pcall(RegisterEvent, probe.observer, event)
+        if not ok or result == false then
+            finish_input_probe("lifecycle-unavailable"); return
+        end
+        probe.events[#probe.events + 1] = event
+    end
+    local ok, timer = pcall(function() return Timer() end)
+    if not ok or not timer then finish_input_probe("timer-unavailable"); return end
+    probe.timer = timer
+    local armed, result = pcall(function()
+        return timer:SetTimeout(60000, function()
+            if input_probe == probe then probe.timer = nil; finish_input_probe("timeout") end
+        end)
+    end)
+    if not armed or result == false then finish_input_probe("timer-unavailable"); return end
+    local assigned = pcall(function() entry.action = probe.wrapper end)
+    local _, actual = read(function() return entry.action end)
+    if not assigned or not rawequal(actual, probe.wrapper) then
+        finish_input_probe("assignment-not-confirmed"); return
+    end
+    info("input pass-through installed; expires in 60 seconds")
+    info("input type /chatprobe input_fixture in the native chat box; no real chat")
+    info("input then run /chatprobe input stop from the game console")
+end
+
 RegisterUserCommand("chatprobe", function(_, args)
     local command = args and args[1]
     if command == "scan" then scan()
@@ -1144,7 +1267,13 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "commands" then commands(); binding_metadata()
     elseif command == "selector" then inspect_selector(args and args[2])
     elseif command == "routing" then inspect_routing(args and args[2])
+    elseif command == "input" then
+        if args and args[2] == "stop" then finish_input_probe("manual")
+        else start_input_probe(args and args[2]) end
+    elseif command == "input_fixture" then
+        if input_probe then input_probe.local_fixture = true end
     elseif command == "layout" then
+        if input_probe then info("input stop the input test first"); return end
         if args and args[2] == "remove" then remove_selector_probe()
         elseif args and args[2] == "status" then
             local probe = current_selector_probe()
@@ -1156,10 +1285,12 @@ RegisterUserCommand("chatprobe", function(_, args)
             args and (args[3] == "select" or args[3] == "styled" or args[3] == "factory" or args[3] == "solid"),
             args and args[3] == "styled", args and (args[3] == "factory" or args[3] == "solid"),
             args and args[3] == "solid") end
-    elseif command == "start" then start()
+    elseif command == "start" then
+        if input_probe then info("input stop the input test first") else start() end
     elseif command == "open" then open_direct()
-    elseif command == "stop" then stop(); report()
+    elseif command == "stop" then
+        if input_probe then finish_input_probe("manual") else stop(); report() end
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | routing [pda|station] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | routing [pda|station] | input [pda|station|stop] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
 end)
-info("loaded (phase 12); /chatprobe for help")
+info("loaded (phase 14); /chatprobe for help")

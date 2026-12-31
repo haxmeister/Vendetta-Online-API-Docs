@@ -29,7 +29,7 @@ local mock = {
     Timer = function()
         local timer = {}
         function timer:SetTimeout(ms, fn)
-            assert(ms == 120)
+            assert(ms == 120 or ms == 60000)
             self.fn = fn
             self.pending = true
         end
@@ -547,5 +547,50 @@ absent("PRIVATE_DESTINATION_METADATA")
 absent("PRIVATE_CONTAINER_TEXT")
 run("routing", "bogus")
 contains("/chatprobe routing pda|station")
+-- Phase 14: pass-through action observer restores the same callback
+-- on manual stop, timeout, or unload. No arbitrary typed text is logged.
+classes[other_entry] = "text"
+mock.GeneralChatPanel.chatentry = other_entry
+mock.iup.K_CR, mock.iup.K_ESC = 13, 27
+local original_calls = 0
+local function native_action(self, key, after)
+    assert(self == other_entry)
+    original_calls = original_calls + 1
+    if key == 13 and after == "/chatprobe input_fixture" then
+        run("input_fixture")
+    end
+    return -2, nil, 44
+end
+other_entry.action = native_action
+rawset(other_entry, "value", "/chatprobe input_fixture")
+run("input", "station")
+contains("input pass-through installed")
+local wrapper = other_entry.action
+assert(wrapper ~= native_action)
+local a, b, c = wrapper(other_entry, 97, "PRIVATE_TYPED_TEXT")
+assert(a == -2 and b == nil and c == 44)
+wrapper(other_entry, 13, "/chatprobe input_fixture")
+assert(original_calls == 2)
+run("input", "stop")
+assert(other_entry.action == native_action)
+contains("input finished reason=manual restored=yes")
+contains("key=return fixture-args=2 editor-fixture=match")
+contains("local-fixture=received")
+absent("PRIVATE_TYPED_TEXT")
+run("input", "station")
+local timeout = timers[#timers]
+timeout.fn()
+assert(other_entry.action == native_action)
+contains("input finished reason=timeout restored=yes")
+run("input", "station")
+fire("UNLOAD_INTERFACE")
+assert(other_entry.action == native_action)
+contains("input finished reason=UNLOAD_INTERFACE restored=yes")
+run("input", "station")
+local replacement = function() end
+other_entry.action = replacement
+run("input", "stop")
+assert(other_entry.action == replacement)
+contains("input finished reason=manual restored=not-confirmed")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

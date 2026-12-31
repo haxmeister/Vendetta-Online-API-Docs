@@ -16,7 +16,9 @@ with a visible checked state using a checkmark instead of a solid fill.
 Phase 11 verified the native checked-state image references and the researcher
 confirmed the resulting toggle matches visually. Phase 12 verified stable editor/action identity across station destination
 changes; no destination metadata was found in the inspected fields.
-Phase 13 reuses the existing direct activation probe while docked.
+Phase 13 found that direct activation updates the hidden HUD prompt while
+docked, not the visible station input. Phase 14 observes the native
+station/PDA action callback through a temporary pass-through wrapper.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -808,6 +810,71 @@ sets the existing station editor's route. If the event opens a
 separate editor or the fixture is not routed locally, a different
 approach needs investigation. No native callback replacement is
 attempted by this test.
+
+### Phase 13 live findings — December 31, 2026
+
+While docked, the test opener returned from ProcessEvent successfully.
+The 120 ms sample showed the HUD editor still hidden but active and
+its label changed to the colored ProbeAlliance prompt. The general
+station editor remained visible, active and focused, with no exposed
+title label. The researcher confirmed no colored prompt appeared.
+The local fixture was not submitted. This establishes that the
+direct native activation tested in flight targets the HUD when
+docked, not a visible custom destination in the station editor.
+
+## Phase 14: observe the native input action
+
+This is a narrowly scoped opt-in experiment, not a production routing
+hook. The historical IUP text ACTION callback has keyboard-event
+arguments; VO's binding and Enter behavior still need live evidence.
+
+With no other ChatProbe trace or layout experiment running and the
+station interface open, use the **game console** to arm the test:
+
+~~~text
+/chatprobe input station
+~~~
+
+Then click the native station chat text field and type exactly this
+harmless local slash command, press Enter:
+
+~~~text
+/chatprobe input_fixture
+~~~
+
+Do not type real chat during the experiment. Use the game console
+to stop:
+
+~~~text
+/chatprobe input stop
+~~~
+
+If necessary, restart. The test also expires after 60 seconds and
+attempts restoration on logout or interface unload. It refuses to
+install unless the known station editor is the currently exposed
+general editor and has a text action function. The corresponding
+PDA screen supports `/chatprobe input pda`.
+
+The wrapper is pass-through: it calls the original function with
+its exact arguments and returns its complete results. It never
+calls SendChat, rewrites arguments, consumes Enter, or forwards to
+Skynet. The local command fixture is intended to be handled by
+the existing slash-command machinery; if the native station input
+does not recognize it, the harmless fixture could go to the
+selected native destination. Only use this fixed fixture and avoid
+real chat. The diagnostic records bounded argument types, candidate
+Enter/Escape indicators and equality to the fixture, not text or
+individual typed key codes. On candidate Enter it compares the
+editor value only to the fixed fixture without publishing the value.
+The registered test command records whether it was reached locally.
+
+The original callback is restored only if the same editor still
+owns the wrapper. A different replacement is never overwritten.
+If restoration is not confirmed, restart the game. The mock checks
+exact pass-through return values, redaction, the fixture, timeout,
+manual cleanup, lifecycle cleanup, and not overwriting another
+callback. Only live testing can show the actual callback signature
+and whether ordinary plugin Lua can receive station submissions.
 
 ## Report results
 
