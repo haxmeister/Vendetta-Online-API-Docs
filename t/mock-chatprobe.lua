@@ -4,6 +4,9 @@ local registry_calls = 0
 local timers, focused = {}, nil
 local sent, writes, forbidden_reads = 0, 0, 0
 local activation_available, direct_calls = false, 0
+local colored_calls = {}
+local alliance_command = "\12737c8abProbeAlliance:"
+local public_command = "\127e6bb63ProbePublic:"
 local function guard(t)
     return setmetatable(t, {
         __index = function(_, name)
@@ -39,10 +42,15 @@ local mock = {
     command_pretty_names = {say_channel = "private description"},
     SendChat = function() sent = sent + 1; error("chat sent") end,
     ProcessEvent = function(event, arg)
-        assert(event == "ACTIVATE_CHAT_USER" and arg == "chatprobe_input ",
-            "only the observed local fixture is allowed")
-        direct_calls = direct_calls + 1
-        label.title = "chatprobe_input:"
+        assert(event == "ACTIVATE_CHAT_USER", "only a local activation can be synthesized")
+        if arg == "chatprobe_input " then
+            direct_calls = direct_calls + 1
+            label.title = "chatprobe_input:"
+        else
+            assert(arg == alliance_command or arg == public_command, "unknown destination")
+            colored_calls[#colored_calls + 1] = arg
+            label.title = arg
+        end
         watchers[event]:OnEvent(event, arg)
     end,
     gkinterface = {
@@ -219,5 +227,41 @@ run("stop")
 assert(not cancelled.pending)
 cancelled.fn()
 assert(direct_calls == 1)
+-- Phase 4: two colors and two independent local callbacks. The openers
+-- cannot run before an opt-in recording or outlive its timers.
+assert(handlers.chatprobe_alliance and handlers.chatprobe_public)
+assert(handlers[alliance_command] and handlers[public_command])
+local prior_timers = #timers
+handlers.chatprobe_alliance()
+assert(#timers == prior_timers and #colored_calls == 0)
+run("start")
+handlers.chatprobe_alliance()
+local open_alliance = timers[#timers]
+handlers.chatprobe_public()
+assert(timers[#timers] == open_alliance, "second pending open allowed")
+open_alliance.pending = false
+open_alliance.fn()
+assert(colored_calls[1] == alliance_command)
+handlers[alliance_command](nil, {"chatprobe-alliance"})
+handlers.chatprobe_public()
+local open_public = timers[#timers]
+open_public.pending = false
+open_public.fn()
+assert(colored_calls[2] == public_command)
+handlers[public_command](nil, {"chatprobe-public"})
+handlers[public_command](nil, {"chatprobe-alliance"})
+handlers.chatprobe_alliance()
+local canceled_colored = timers[#timers]
+run("stop")
+assert(not canceled_colored.pending)
+canceled_colored.fn()
+assert(#colored_calls == 2)
+contains("colored_destination=alliance")
+contains("colored_destination=public")
+contains("label=probe-alliance(color)/probe-alliance(color)")
+contains("label=probe-public(color)/probe-public(color)")
+contains("colored local callback channel=alliance fixture=match")
+contains("colored local callback channel=public fixture=match")
+contains("colored local callback channel=public fixture=not-matched")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

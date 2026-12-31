@@ -1,7 +1,8 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
 -- key bindings, UI writes, or privileged API calls. Do not log chat text.
--- Phase 3 can explicitly activate the native editor for one local test command
--- through the observed activation event, never for a real chat destination.
+-- Direct native activation was verified in phase 3. Phase 4 adds two
+-- fixed colored local test destinations, never real chat destinations.
+-- No native key bindings or descriptions are written.
 local function info(message)
     -- Avoid oversized lines in the game console. Prefer a word boundary.
     while #message > 180 do
@@ -232,12 +233,28 @@ end
 
 -- A label can contain a private recipient's name or localized text.
 -- Never output the actual title or read the editor's value/chat log.
+local colored_channels = {
+    {id = "alliance", opener = "chatprobe_alliance", color = "37c8ab",
+        name = "ProbeAlliance:", fixture = "chatprobe-alliance"},
+    {id = "public", opener = "chatprobe_public", color = "e6bb63",
+        name = "ProbePublic:", fixture = "chatprobe-public"},
+}
+for _, channel in ipairs(colored_channels) do
+    channel.command = "\127" .. channel.color .. channel.name
+end
+
 local function label_kind(label)
     if not label then return "unavailable" end
     local kind, title = read(function() return label.title end)
     if kind ~= "string" then return kind end
     local plain = string.lower((string.gsub(title, "\127%x%x%x%x%x%x", "")))
     if string.match(plain, "^%s*$") then return "blank" end
+    for _, channel in ipairs(colored_channels) do
+        if string.match(plain, "^%s*" .. string.lower(channel.name)) then
+            local colored = string.find(string.lower(title), "\127" .. channel.color, 1, true)
+            return "probe-" .. channel.id .. (colored and "(color)" or "(plain)")
+        end
+    end
     if string.match(plain, "^%s*chatprobe_input%f[%W]") then return "probe" end
     for _, word in ipairs({"channel", "guild", "group", "sector", "mission",
             "station", "private", "public", "alliance", "echo", "say", "chat"}) do
@@ -293,6 +310,7 @@ local pending, sample_count = {}, 0
 local MAX_SAMPLES = 16
 local TEST_COMMAND, TEST_TEXT = "chatprobe_input", "chatprobe-test"
 local baseline_argument, baseline_passed, direct_attempted, direct_fired
+local colored_requests, colored_pending = 0, false
 local function append(line)
     if #trace >= MAX_EVENTS then dropped = dropped + 1; return end
     trace[#trace + 1] = line
@@ -357,6 +375,14 @@ function observer:OnEvent(event, ...)
         line = line .. " probe_argument=match trailing_spaces=" .. (#arg - #TEST_COMMAND)
             .. " source=" .. (direct_fired and "direct" or "baseline")
     end
+    if event == "ACTIVATE_CHAT_USER" and count == 1 then
+        for _, channel in ipairs(colored_channels) do
+            if (...) == channel.command then
+                line = line .. " colored_destination=" .. channel.id
+                break
+            end
+        end
+    end
     local activation = string.match(event, "^ACTIVATE_CHAT_")
     if activation or event == "CHAT_DONE" or event == "CHAT_CANCELLED" then
         line = line .. " " .. editor_state()
@@ -367,6 +393,7 @@ end
 
 local function stop()
     running = false
+    colored_pending = false
     for token, timer in pairs(pending) do
         pending[token] = nil
         pcall(function() timer:Kill() end)
@@ -388,6 +415,7 @@ local function start()
     trace, dropped = {}, 0
     callback_ids, callback_count, sample_count = {}, 0, 0
     baseline_argument, baseline_passed, direct_attempted, direct_fired = nil, false, false, false
+    colored_requests, colored_pending = 0, false
     local available, failed = {}, {}
     for _, name in ipairs(event_names) do
         if not watching[name] then
@@ -456,15 +484,68 @@ local function open_direct()
     end
 end
 
+local function open_colored(channel)
+    if not running then info("start a trace first"); return end
+    if not channel.registered then info("test destination registration unavailable"); return end
+    if colored_pending or colored_requests >= 8 then
+        info("colored test is pending or limit reached"); return
+    end
+    colored_requests = colored_requests + 1
+    colored_pending = true
+    append("colored open scheduled channel=" .. channel.id)
+    if not later(function()
+        colored_pending = false
+        local ok, result = pcall(function()
+            return ProcessEvent("ACTIVATE_CHAT_USER", channel.command)
+        end)
+        append("colored open channel=" .. channel.id
+            .. " call=" .. ((ok and result ~= false) and "returned" or "failed"))
+    end) then
+        colored_pending = false
+        append("colored open timer unavailable channel=" .. channel.id)
+    end
+end
+
+-- The visible command token and independently bindable opener are both
+-- registered with ordinary plugin Lua. No player key is assigned here.
+for _, entry in ipairs(colored_channels) do
+    local channel = entry
+    local ok, result = pcall(RegisterUserCommand, channel.command, function(_, args)
+        if not running then return end
+        local matched = type(args) == "table" and args[1] == channel.fixture and args[2] == nil
+        append("colored local callback channel=" .. channel.id
+            .. " fixture=" .. (matched and "match" or "not-matched"))
+    end)
+    channel.registered = ok and result ~= false
+    local opener_ok, opener_result = pcall(RegisterUserCommand, channel.opener, function()
+        open_colored(channel)
+    end)
+    channel.opener_registered = opener_ok and opener_result ~= false
+    info("colored test channel=" .. channel.id
+        .. " destination=" .. (channel.registered and "registered" or "unavailable")
+        .. " opener=" .. (channel.opener_registered and "registered" or "unavailable"))
+end
+
+-- Knowing a description table is exposed does not establish that the
+-- game's controls menu consumes arbitrary entries. Only read key types.
+local function binding_metadata()
+    info("binding metadata begin")
+    for _, name in ipairs({"say_channel", "say_guild", "chatprobe_alliance", "chatprobe_public"}) do
+        local kind = read(function() return command_pretty_names[name] end)
+        info(name .. " description=" .. kind)
+    end
+    info("binding metadata end")
+end
+
 RegisterUserCommand("chatprobe", function(_, args)
     local command = args and args[1]
     if command == "scan" then scan()
     elseif command == "widgets" then inspect_widgets()
-    elseif command == "commands" then commands()
+    elseif command == "commands" then commands(); binding_metadata()
     elseif command == "start" then start()
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
     else info("/chatprobe scan | widgets | commands | start | open | stop | report") end
 end)
-info("loaded (phase 3); /chatprobe for help")
+info("loaded (phase 4); /chatprobe for help")

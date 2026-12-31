@@ -1,9 +1,9 @@
 # Native chat research
 
-**Status:** Phase 2 confirmed that native channels and the `prompt`
-command use the same native chat editor and callback. Phase 3 tests
-direct activation from ordinary plugin Lua with a harmless local command.
-Direct activation and custom destination routing remain unverified.
+**Status:** Phase 3 verified direct activation and routing to a local
+command from ordinary plugin Lua. The native chat editor, focus and action
+callback are shared with the game's other chat modes. Phase 4 investigates
+distinct colored prompts and independently bindable opener commands.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -75,6 +75,35 @@ focus. The remaining question is whether a plugin can activate the
 editor directly for a registered local command without using the
 `prompt` command. The argument's exact contents were not recorded in
 Phase 2, and no entered test message was submitted then.
+
+## Phase 3 findings — December 30, 2026
+
+The fourth live log contains 39 events with no dropped records.
+The baseline `/prompt chatprobe_input` activation passed exactly the
+registered command name to ACTIVATE_CHAT_USER (zero trailing spaces).
+The native editor gained focus and submitting the fixed test token
+called our local handler.
+
+The probe then called `ProcessEvent("ACTIVATE_CHAT_USER", argument)`
+from an ordinary plugin timer callback. It observed the same activation
+event, editor visibility, active state, focus, prompt label and action
+callback as the baseline. Most importantly, the local handler received
+the exact same fixed test token through the direct activation:
+
+~~~text
+local test callback fixture=match source=baseline
+direct activation request
+ACTIVATE_CHAT_USER ... probe_argument=match trailing_spaces=0 source=direct
+direct activation call=returned
+after ACTIVATE_CHAT_USER editor(v/a): general=Y/Y hud=Y/Y same=Y focus=general
+local test callback fixture=match source=direct
+~~~
+
+This confirms a native editor entry point and a local destination route
+without the prompt command, constructing a replacement widget, changing
+game controls, or requiring privileged Lua. It does not prove that VO's
+settings menu can show plugin-specific channels or that the native VO
+server can carry such channels (Skynet supplies its own transport).
 
 ## 1. Inspect exposed objects and commands
 
@@ -217,6 +246,69 @@ focus and callback fields in both traces. Do not submit confidential
 messages. The direct test runs at most once per trace and pending timers
 are canceled when the trace stops.
 
+## 4. Test distinct colored local destinations
+
+The fourth probe registers two test destination commands using the
+native color-code prefix with two different visible names. The opener
+commands have stable, plain names so the player can bind them through
+VO's normal binding command without including color codes. No key is
+automatically assigned or overwritten, and no command description or
+native widget is modified.
+
+Start a fresh recording:
+
+~~~text
+/chatprobe commands
+/chatprobe start
+/chatprobe_alliance
+~~~
+
+Wait for the native editor. If the label clearly shows a
+turquoise **ProbeAlliance:** prompt, type and submit this safe token:
+
+~~~text
+chatprobe-alliance
+~~~
+
+Then repeat for the public destination:
+
+~~~text
+/chatprobe_public
+~~~
+
+The expected label is a gold **ProbePublic:** prompt. If it appears,
+type and submit:
+
+~~~text
+chatprobe-public
+~~~
+
+If either label is unexpected, press Escape rather than entering
+private text. The test tokens are local fixtures, not actual
+Skynet messages. Try opening and canceling either prompt as well.
+Afterward:
+
+~~~text
+/chatprobe stop
+~~~
+
+Note whether each label actually appeared in the expected color.
+The trace reports the recognized title category and whether the
+expected color escape is present, but that does not itself prove
+how the game rendered it. Look for separate matching local callbacks
+for alliance and public; their bodies discard arbitrary input.
+
+If desired, inspect the controls settings and note whether the two
+plain opener names are shown. The commands report also reads the
+types of entries in `command_pretty_names` without editing them.
+Registering a command and displaying it in the controls menu are
+distinct capabilities. If the player wants a manual binding, VO's
+standard `bind` command can target the plain opener; use only an
+intentionally chosen unused key and remove the binding when finished.
+The probe never installs a binding.
+
+These two colors are illustrative, not a final Skynet visual design.
+
 ## Report results
 
 Copy the lines starting with `[ChatProbe]` from the console or the game
@@ -227,8 +319,8 @@ names may vary across installations.
 
 We will compare the output with historical Racecar references and
 prior live observations, then decide what narrowly scoped test is
-needed next. The only active experiment invokes the observed activation
-event with a known local test command. Do not synthesize native incoming
+needed next. The active experiments invoke the observed activation
+event only with known local test commands. Do not synthesize native incoming
 or submission events to intercept or relay messages, and do not bypass
 the plugin sandbox.
 
@@ -244,5 +336,5 @@ lua5.4 t/mock-chatprobe.lua
 The mock simulates accessible and inaccessible globals, widget reads,
 command enumeration, event registration, cancellation, redaction,
 bounded collection, cleanup, safe fixture matching, direct activation
-gating and canceled activation timers. It does not establish behavior
+gating, separate colored destination callbacks and canceled activation timers. It does not establish behavior
 in VO.
