@@ -1,6 +1,6 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
 -- key bindings or privileged API calls. Do not log chat text.
--- Phases 7–10 optionally append and remove one test toggle.
+-- Phases 7–11 optionally append and remove one test toggle.
 -- Direct native activation was verified in phase 3. Phases 4 and 5 use
 -- fixed colored local test destinations, never real chat destinations.
 -- Phase 5 compares the command token with and without a trailing space.
@@ -750,7 +750,8 @@ local function selector_style(probe)
     for _, field in ipairs({"font", "fontface", "fontsize", "fontstyle",
             "fgcolor", "bgcolor", "textcolor", "titlecolor", "color",
             "flat", "border", "bordercolor", "alignment", "padding",
-            "spacing", "image", "impress", "iminactive", "checkmark",
+            "spacing", "image", "impress", "iminactive", "imcheck",
+            "imcheckinactive", "immargin", "immouseover", "checkmark",
             "checkcolor", "checkimage", "imageposition", "skin", "size", "rastersize"}) do
         local nk, nv = read(function() return reference[field] end)
         local pk, pv = read(function() return probe.widget[field] end)
@@ -875,9 +876,33 @@ local function inspect_toggle_attrs(api, widget, label)
     end
 end
 
-local function append_selector_probe(which, enabled, styled, factory)
+-- Phase 11: the live GetAttributes scan revealed IMCHECK and
+-- IMCHECKINACTIVE. Borrow their existing resource references only
+-- when all five native destination toggles agree on a nonempty string.
+local checked_image_fields = {"imcheck", "imcheckinactive"}
+local function native_checked_images(row)
+    local attrs = {}
+    for _, field in ipairs(checked_image_fields) do
+        local shared
+        local valid = true
+        for i = 1, 5 do
+            local kind, value = read(function() return row[i][field] end)
+            if kind ~= "string" or #value == 0 or #value > 1024
+                    or (shared and shared ~= value) then
+                valid = false
+                break
+            end
+            shared = value
+        end
+        if valid then attrs[field] = shared end
+        info("layout checked image " .. field .. "=" .. (valid and "shared" or "unverified"))
+    end
+    if attrs.imcheck then return attrs end
+end
+
+local function append_selector_probe(which, enabled, styled, factory, solid)
     if which ~= "pda" and which ~= "station" then
-        info("/chatprobe layout pda|station [select|styled|factory] | status | remove"); return
+        info("/chatprobe layout pda|station [select|styled|factory|solid] | status | remove"); return
     end
     if attached_probe then info("layout remove the existing test first"); return end
     local api = {}
@@ -907,6 +932,11 @@ local function append_selector_probe(which, enabled, styled, factory)
             info("layout stationtoggle factory unavailable; no append"); return
         end
     end
+    local checked_images
+    if solid then
+        checked_images = native_checked_images(row)
+        if not checked_images then info("layout native checked image unverified; no append"); return end
+    end
     local style
     if styled then
         style = native_toggle_style(row)
@@ -917,6 +947,11 @@ local function append_selector_probe(which, enabled, styled, factory)
         if style then
             for _, field in ipairs(borrowed_style_fields) do
                 attrs[field] = style.off[field]
+            end
+        end
+        if checked_images then
+            for _, field in ipairs(checked_image_fields) do
+                attrs[field] = checked_images[field]
             end
         end
         if enabled and not factory then
@@ -938,6 +973,27 @@ local function append_selector_probe(which, enabled, styled, factory)
     if class ~= "toggle" then
         pcall(api.Destroy, widget)
         info("layout factory returned unexpected widget class; no append"); return
+    end
+    if checked_images then
+        for _, field in ipairs(checked_image_fields) do
+            local wanted = checked_images[field]
+            if wanted then
+                local _, actual = read(function() return widget[field] end)
+                if actual ~= wanted then
+                    -- The factory may have supplied its own default.
+                    -- Only touch the new detached, plugin-owned toggle.
+                    pcall(function() widget[field] = wanted end)
+                    local _, after = read(function() return widget[field] end)
+                    actual = after
+                end
+                info("layout own checked image " .. field .. "="
+                    .. (actual == wanted and "matches" or "does-not-match"))
+                if field == "imcheck" and actual ~= wanted then
+                    pcall(api.Destroy, widget)
+                    info("layout native checked image not applied; no append"); return
+                end
+            end
+        end
     end
     if factory then
         local action_kind = read(function() return widget.action end)
@@ -1001,15 +1057,16 @@ RegisterUserCommand("chatprobe", function(_, args)
             local probe = current_selector_probe()
             if probe then selector_status(probe, "status"); selector_style(probe)
             else info("layout no current probe") end
-        elseif args and args[3] and args[3] ~= "select" and args[3] ~= "styled" and args[3] ~= "factory" then
-            info("/chatprobe layout pda|station [select|styled|factory] | status | remove")
+        elseif args and args[3] and args[3] ~= "select" and args[3] ~= "styled" and args[3] ~= "factory" and args[3] ~= "solid" then
+            info("/chatprobe layout pda|station [select|styled|factory|solid] | status | remove")
         else append_selector_probe(args and args[2],
-            args and (args[3] == "select" or args[3] == "styled" or args[3] == "factory"),
-            args and args[3] == "styled", args and args[3] == "factory") end
+            args and (args[3] == "select" or args[3] == "styled" or args[3] == "factory" or args[3] == "solid"),
+            args and args[3] == "styled", args and (args[3] == "factory" or args[3] == "solid"),
+            args and args[3] == "solid") end
     elseif command == "start" then start()
     elseif command == "open" then open_direct()
     elseif command == "stop" then stop(); report()
     elseif command == "report" then report()
-    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|status|remove] [select|styled|factory] | start | open | stop | report") end
+    else info("/chatprobe scan | widgets | commands | selector [root] | layout [root|status|remove] [select|styled|factory|solid] | start | open | stop | report") end
 end)
-info("loaded (phase 10); /chatprobe for help")
+info("loaded (phase 11); /chatprobe for help")

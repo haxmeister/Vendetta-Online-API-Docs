@@ -11,7 +11,9 @@ Phase 8 verified enabled test-toggle selection, found native styling differences
 and encountered an incomplete native reselection during cleanup. Phase 9
 tested reuse of exposed appearance references on the test toggle only;
 the user confirmed matching initial appearance, but no visible checked state.
-Phase 10 tries the game's historical stationtoggle factory.
+Phase 10 confirmed the game's historical stationtoggle factory works,
+with a visible checked state using a checkmark instead of a solid fill.
+This appearance is acceptable; Phase 11 is an optional final image-reference test.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -671,6 +673,50 @@ input, to report its logical state. Do not send chat while Probe is
 selected. Click a native destination and remove with
 `/chatprobe layout remove`. If removal fails, restart the game.
 No native message routing is established by this experiment.
+
+### Phase 10 live findings — December 30, 2026
+
+Both `iup.stationtoggle` and `iup.GetAttributes` are accessible from
+ordinary plugin Lua. The factory-created control was appended and
+mapped without changing the original native selection. The researcher
+reports working visual selection, with a checkmark in place of the
+filled square used by the native destinations. The researcher is
+willing to accept the factory's design; no need to require a pixel
+match for the chat integration. The supplied log ends after the initial
+append, not after removal.
+
+The attribute scan discovered `IMCHECK`, `IMCHECKINACTIVE`,
+`IMMARGIN` and `IMMOUSEOVER` on both native and factory-created
+toggles. The factory supplied the regular appearance itself and had
+no action callback. The name IMCHECK suggests a checked-state image
+reference; the actual visual effect of assigning it remains unverified.
+
+## Phase 11: optional native checked-state image reference
+
+If the checked-state distinction is worth testing once more, restart
+or remove the previous experiment safely, dock, and run:
+
+~~~text
+/chatprobe layout station solid
+~~~
+
+This is the same native factory experiment, with only IMCHECK and
+IMCHECKINACTIVE borrowed from the existing game widgets. Each reference
+must be a bounded nonempty string that matches across all five native
+destinations. IMCHECK must be verified and must read back correctly on
+the new detached plugin-owned toggle before append. The optional
+inactive checked image is used if it is verified. No image assets are
+extracted or copied, no existing native widget or callback is changed,
+and no chat routing is implemented. The test reports whether its
+own resource reference matched, not the reference string itself.
+
+Click Probe and observe its checked appearance. Reselect a native
+destination and run `/chatprobe layout remove`. Do not send chat while
+Probe is selected. If this optional experiment is unsuccessful, keep
+the already accepted stationtoggle factory appearance instead of
+spending further effort on styling. Mock tests cover missing or
+inconsistent references and a factory overriding an input reference.
+Visual confirmation is still required.
 
 ## Report results
 

@@ -485,5 +485,40 @@ own_widget.value = "OFF"
 run("layout", "remove")
 assert(detached == 4 and destroyed == 4 and refreshed == 8)
 assert(selector_row[6] == nil and selector_row[5].action == selection_callback)
+-- Phase 11: the live attribute scan named IMCHECK/IMCHECKINACTIVE.
+-- Fail closed when the reference is missing or differs between controls.
+run("layout", "pda", "solid")
+contains("layout native checked image unverified; no append")
+assert(created == 4 and appended == 4)
+for i = 1, 5 do
+    rawset(selector_row[i], "imcheck", "native-solid-reference")
+    rawset(selector_row[i], "imcheckinactive", "native-inactive-reference")
+end
+selector_row[1].imcheck = "different"
+run("layout", "pda", "solid")
+assert(created == 4 and appended == 4)
+selector_row[1].imcheck = "native-solid-reference"
+mock.iup.stationtoggle = function(attrs)
+    assert(attrs.title == "Probe" and attrs.active == "YES" and attrs.value == "OFF")
+    assert(attrs.action == nil and attrs.image == nil and attrs.font == nil)
+    assert(attrs.imcheck == "native-solid-reference")
+    assert(attrs.imcheckinactive == "native-inactive-reference")
+    attrs.action = factory_action
+    attrs.imcheck = "factory-checkmark-reference"
+    created = created + 1
+    own_widget = guard(attrs)
+    classes[own_widget] = "toggle"
+    return own_widget
+end
+run("layout", "pda", "solid")
+contains("layout own checked image imcheck=matches")
+contains("layout own checked image imcheckinactive=matches")
+assert(created == 5 and appended == 5)
+assert(own_widget.imcheck == "native-solid-reference")
+assert(own_widget.action == factory_action)
+run("layout", "remove")
+assert(detached == 5 and destroyed == 5 and refreshed == 10)
+assert(selector_row[5].imcheck == "native-solid-reference")
+assert(selector_row[6] == nil and selector_row[5].action == selection_callback)
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")
