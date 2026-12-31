@@ -950,6 +950,38 @@ switching screens. The mock covers native pass-through, fixture
 capture/clear, unknown text blocking, timeout behavior, and cleanup.
 No Skynet production code was changed.
 
+### Phase 15 live findings — December 31, 2026
+
+The station test recorded captured=1, cleared=1, blocked=0 and
+native-enter=1. The original callback was restored and the native
+selection was unchanged. The user observed that the text remained
+visible after pressing Enter, despite the immediate empty VALUE
+readback. The optional local slash-command fixture was not recorded
+in this run. The test confirms capture, not visible clearing.
+A possible cause is IUP restoring the previous value after ACTION
+returns IGNORE; this remains a hypothesis.
+
+## Phase 16: clear the native entry after ACTION returns
+
+Repeat the Phase 15 station experiment with the updated probe.
+After entering the fixed local-only fixture, press Enter once and
+wait one second before typing or switching destination. Report
+whether the existing field becomes visibly empty. The probe now
+uses a one-shot 120 ms timer rather than clearing inside ACTION.
+It checks that the same active native editor still owns the wrapper,
+Probe is still selected, and the value is either already empty or
+matches the fixed test fixture. It cancels on later keyboard input,
+timeout, or cleanup. It never calls the native submit action for
+the custom destination. A changed or uncertain draft is not erased.
+The log distinguishes a deferred empty readback, already empty,
+skipped clear, or unavailable timer. This is still a local-only
+research test. Reselect an original destination and stop as before,
+using the game console; restart if cleanup cannot be confirmed.
+
+The mock verifies the deferred clear, stale timer cancellation,
+destination change, native pass-through and fail-closed timeout.
+Only a live observation can confirm that the text visibly clears.
+
 ## Report results
 
 Copy the lines starting with `[ChatProbe]` from the console or the game

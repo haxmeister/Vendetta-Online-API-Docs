@@ -1149,6 +1149,62 @@ local function is_input_fixture(value)
     return value == INPUT_FIXTURE or value == string.sub(INPUT_FIXTURE, 2)
 end
 
+-- Phase 16: IUP may restore the pre-Enter text after ACTION returns
+-- IGNORE. Clear the fixed fixture outside that callback instead.
+local function route_selection(probe)
+    if current_selector_probe() ~= probe.layout then return false, false end
+    local _, value = read(function() return probe.layout.widget.value end)
+    local state = toggle_state(value)
+    local selection = selector_layout_state(probe.layout.row, true)
+    return state == "off" and selection ~= nil and selection ~= "none",
+        state == "on" and selection == "none"
+end
+
+local function cancel_route_clear(probe)
+    local timer = probe.clear_timer
+    if not timer then return end
+    probe.clear_timer = nil
+    pcall(function() timer:Kill() end)
+end
+
+local function defer_route_clear(probe)
+    cancel_route_clear(probe)
+    local ok, timer = pcall(function() return Timer() end)
+    if not ok or not timer then info("route deferred clear timer unavailable"); return end
+    probe.clear_timer = timer
+    local armed, result = pcall(function()
+        return timer:SetTimeout(120, function()
+            if input_probe ~= probe or probe.expired or probe.clear_timer ~= timer then return end
+            probe.clear_timer = nil
+            local current = handle(function() return GeneralChatPanel.chatentry end)
+            local _, action = read(function() return probe.entry.action end)
+            local selection_ok, _, custom = pcall(route_selection, probe)
+            if not rawequal(current, probe.entry) or not rawequal(action, probe.wrapper)
+                    or not selection_ok or not custom then
+                info("route deferred clear skipped: editor or destination changed"); return
+            end
+            local _, value = read(function() return current.value end)
+            if value == "" then
+                probe.cleared = probe.cleared + 1
+                info("route deferred clear already empty"); return
+            end
+            if value ~= ROUTE_FIXTURE then
+                info("route deferred clear skipped: fixture changed"); return
+            end
+            probe.clearing = true
+            pcall(function() current.value = "" end)
+            probe.clearing = false
+            local _, after = read(function() return current.value end)
+            if after == "" then probe.cleared = probe.cleared + 1 end
+            info("route deferred clear readback=" .. (after == "" and "empty" or "not-empty"))
+        end)
+    end)
+    if not armed or result == false then
+        cancel_route_clear(probe)
+        info("route deferred clear timer unavailable")
+    end
+end
+
 local function finish_input_probe(reason)
     local probe = input_probe
     if not probe then info("input no active test"); return end
@@ -1156,6 +1212,7 @@ local function finish_input_probe(reason)
     -- with the native sender restored. Keep blocking custom Enter
     -- until the user selects a real native destination and removes it.
     if reason == "timeout" then probe.expired = true end
+    cancel_route_clear(probe)
     if probe.layout and attached_probe == probe.layout then
         local current = current_selector_probe()
         local selected
@@ -1236,28 +1293,19 @@ local function start_input_probe(which, route_mode)
             if probe.route_mode and probe.layout then
                 local key, after = ...
                 if probe.clearing then return ignore end
+                -- Never clear a draft after a further keyboard edit.
+                cancel_route_clear(probe)
                 local is_enter = type(key) == "number" and (key == enter_key or key == 13)
                 -- No native action callback at all for a custom or
                 -- uncertain selection, including non-Enter keys.
-                local ok, native, custom = pcall(function()
-                    if current_selector_probe() ~= probe.layout then return false, false end
-                    local _, value = read(function() return probe.layout.widget.value end)
-                    local state = toggle_state(value)
-                    local selection = selector_layout_state(probe.layout.row, true)
-                    return state == "off" and selection ~= nil and selection ~= "none",
-                        state == "on" and selection == "none"
-                end)
+                local ok, native, custom = pcall(route_selection, probe)
                 if not ok or not native then
                     if not is_enter then return ok and custom and default or ignore end
                     local _, value = read(function() return self.value end)
                     if ok and custom and not probe.expired
                             and after == ROUTE_FIXTURE and value == ROUTE_FIXTURE then
                         probe.captured = probe.captured + 1
-                        probe.clearing = true
-                        pcall(function() self.value = "" end)
-                        probe.clearing = false
-                        local _, cleared = read(function() return self.value end)
-                        if cleared == "" then probe.cleared = probe.cleared + 1 end
+                        defer_route_clear(probe)
                     else
                         probe.blocked = probe.blocked + 1
                     end
@@ -1329,7 +1377,7 @@ local function start_input_probe(which, route_mode)
         append_selector_probe(which, true, false, true, true)
         probe.layout = attached_probe
         if not probe.layout then finish_input_probe("layout-unavailable"); return end
-        info("route test ready; select Probe, type chatprobe local test and press Enter")
+        info("route test ready; select Probe, type chatprobe local test, press Enter and wait one second")
         info("route reselect an original destination and use /chatprobe route stop")
         info("route no network send; custom Enter blocked after timeout until cleanup")
     else
