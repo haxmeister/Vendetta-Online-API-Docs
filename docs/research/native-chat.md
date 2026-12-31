@@ -1018,6 +1018,24 @@ both station and PDA chat. The station result does not by itself
 establish correct PDA operation or behavior as the game changes
 screens.
 
+### Phase 17 live findings — December 31, 2026
+
+The follow-up log, supplied after the request to test Navigation
+while undocked, records matched checked-image references, a local
+fixture capture, deferred clear readback=empty, captured=1,
+cleared=1, blocked=0, native-enter=1 and restored=yes. The original
+selection was unchanged on removal. No optional slash-command
+fixture was recorded. The report does not label the screen, so the
+PDA screen is inferred from the requested test sequence. Visual
+clearing on the PDA was not separately described by the researcher.
+
+The same approach has now successfully captured and cleared the
+fixed fixture twice. Further production design must cover screen
+lifecycle, two distinct custom destinations, multi-word flight
+submissions, dashboard preferences, and fail-closed custom routing
+during disconnection or a failed send. No Skynet production code
+was changed.
+
 ## Report results
 
 Copy the lines starting with `[ChatProbe]` from the console or the game
