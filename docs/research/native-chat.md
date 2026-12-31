@@ -4,6 +4,8 @@
 local command from ordinary plugin Lua. Phase 4 verified distinct colored
 native prompts and separate local destination callbacks. Exact colored-test
 fixture matching and key binding/menu behavior remain to be confirmed.
+Phase 5 compares the colored activation token with and without a trailing
+space, using redacted argument shape reports.
 
 Goal: use the game's own chat editor for Skynet public and alliance chat
 if ordinary plugin Lua can add destinations safely. If it cannot, keep
@@ -132,6 +134,10 @@ probe deliberately did not record arbitrary submitted text. Thus the
 colored destination test confirms separate callback routing and
 appearance, but not the exact submitted text or its argument layout.
 Phase 3 already verified exact text through an uncolored local command.
+The researcher clarified that the colored input had no space between the
+label and the entered text, and that no manual separator was typed. The
+legacy Skynet2 alias included a space after the colored command. Whether
+that accounts for the fixture mismatch is still a hypothesis.
 
 The read-only description lookup returned a string for say_channel,
 but nil for say_guild and both plugin opener names. This does not prove
@@ -347,6 +353,51 @@ The probe never installs a binding.
 
 These two colors are illustrative, not a final Skynet visual design.
 
+## 5. Test the prompt separator
+
+The phase 5 opener now passes the exact registered colored destination
+command followed by one ASCII space to ACTIVATE_CHAT_USER. The command
+registration itself has no trailing space. The previous activation
+behavior is available through the optional `nospace` argument.
+
+Start a new trace and use the default openers:
+
+~~~text
+/chatprobe start
+/chatprobe_alliance
+~~~
+
+Type exactly `chatprobe-alliance` without adding a space manually, then
+press Enter. Note whether the editor supplies the expected visible gap.
+
+~~~text
+/chatprobe_public
+~~~
+
+Type exactly `chatprobe-public` without adding a space manually and
+press Enter. If either label is unexpected, cancel.
+
+For comparison, repeat one prompt with the prior no-space behavior:
+
+~~~text
+/chatprobe_alliance nospace
+~~~
+
+Again type the same harmless test token without inserting a separator,
+then stop and provide the trace:
+
+~~~text
+/chatprobe stop
+~~~
+
+The local callback reports whether its argument matches the known
+fixture, whether the first character appears to be missing, and the
+types and byte lengths of up to four argument slots. Missing arguments
+and unknown text are distinguished without logging the submitted text
+itself. The activation and callback records also indicate separator=0
+or separator=1. A mock test covers both variants, but only live testing
+can establish the game's actual parsing behavior.
+
 ## Report results
 
 Copy the lines starting with `[ChatProbe]` from the console or the game
@@ -374,5 +425,6 @@ lua5.4 t/mock-chatprobe.lua
 The mock simulates accessible and inaccessible globals, widget reads,
 command enumeration, event registration, cancellation, redaction,
 bounded collection, cleanup, safe fixture matching, direct activation
-gating, separate colored destination callbacks and canceled activation timers. It does not establish behavior
+gating, separate colored destination callbacks, the separator variants,
+redacted argument shape diagnostics and canceled activation timers. It does not establish behavior
 in VO.

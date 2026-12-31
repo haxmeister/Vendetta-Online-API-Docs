@@ -47,7 +47,9 @@ local mock = {
             direct_calls = direct_calls + 1
             label.title = "chatprobe_input:"
         else
-            assert(arg == alliance_command or arg == public_command, "unknown destination")
+            assert(arg == alliance_command or arg == public_command
+                or arg == alliance_command .. " " or arg == public_command .. " ",
+                "unknown destination")
             colored_calls[#colored_calls + 1] = arg
             label.title = arg
         end
@@ -241,27 +243,39 @@ handlers.chatprobe_public()
 assert(timers[#timers] == open_alliance, "second pending open allowed")
 open_alliance.pending = false
 open_alliance.fn()
-assert(colored_calls[1] == alliance_command)
+assert(colored_calls[1] == alliance_command .. " ")
 handlers[alliance_command](nil, {"chatprobe-alliance"})
 handlers.chatprobe_public()
 local open_public = timers[#timers]
 open_public.pending = false
 open_public.fn()
-assert(colored_calls[2] == public_command)
+assert(colored_calls[2] == public_command .. " ")
 handlers[public_command](nil, {"chatprobe-public"})
 handlers[public_command](nil, {"chatprobe-alliance"})
+handlers.chatprobe_alliance(nil, {"nospace"})
+local no_space = timers[#timers]
+no_space.pending = false
+no_space.fn()
+assert(colored_calls[3] == alliance_command)
+handlers[alliance_command](nil, {"hatprobe-alliance"})
+handlers[alliance_command](nil, nil)
+handlers[alliance_command](nil, {"secret text"})
 handlers.chatprobe_alliance()
 local canceled_colored = timers[#timers]
 run("stop")
 assert(not canceled_colored.pending)
 canceled_colored.fn()
-assert(#colored_calls == 2)
-contains("colored_destination=alliance")
-contains("colored_destination=public")
+assert(#colored_calls == 3)
+contains("colored_destination=alliance separator=1")
+contains("colored_destination=public separator=1")
+contains("colored_destination=alliance separator=0")
 contains("label=probe-alliance(color)/probe-alliance(color)")
 contains("label=probe-public(color)/probe-public(color)")
 contains("colored local callback channel=alliance fixture=match")
 contains("colored local callback channel=public fixture=match")
 contains("colored local callback channel=public fixture=not-matched")
+contains("colored local callback channel=alliance fixture=missing-first-character args=table[1:string:17] separator=0")
+contains("colored local callback channel=alliance fixture=missing args=nil separator=0")
+absent("secret text")
 assert(sent == 0 and writes == 0 and forbidden_reads == 0)
 print("ChatProbe mock: PASS")

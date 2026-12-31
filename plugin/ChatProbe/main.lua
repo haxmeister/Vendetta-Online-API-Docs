@@ -1,7 +1,8 @@
 -- Standalone, opt-in native chat research. No socket, chat send, aliases,
 -- key bindings, UI writes, or privileged API calls. Do not log chat text.
--- Direct native activation was verified in phase 3. Phase 4 adds two
+-- Direct native activation was verified in phase 3. Phases 4 and 5 use
 -- fixed colored local test destinations, never real chat destinations.
+-- Phase 5 compares the command token with and without a trailing space.
 -- No native key bindings or descriptions are written.
 local function info(message)
     -- Avoid oversized lines in the game console. Prefer a word boundary.
@@ -310,7 +311,7 @@ local pending, sample_count = {}, 0
 local MAX_SAMPLES = 16
 local TEST_COMMAND, TEST_TEXT = "chatprobe_input", "chatprobe-test"
 local baseline_argument, baseline_passed, direct_attempted, direct_fired
-local colored_requests, colored_pending = 0, false
+local colored_requests, colored_pending, colored_variants = 0, false, {}
 local function append(line)
     if #trace >= MAX_EVENTS then dropped = dropped + 1; return end
     trace[#trace + 1] = line
@@ -377,8 +378,10 @@ function observer:OnEvent(event, ...)
     end
     if event == "ACTIVATE_CHAT_USER" and count == 1 then
         for _, channel in ipairs(colored_channels) do
-            if (...) == channel.command then
+            local arg = (...)
+            if arg == channel.command or arg == channel.command .. " " then
                 line = line .. " colored_destination=" .. channel.id
+                    .. " separator=" .. (#arg - #channel.command)
                 break
             end
         end
@@ -415,7 +418,7 @@ local function start()
     trace, dropped = {}, 0
     callback_ids, callback_count, sample_count = {}, 0, 0
     baseline_argument, baseline_passed, direct_attempted, direct_fired = nil, false, false, false
-    colored_requests, colored_pending = 0, false
+    colored_requests, colored_pending, colored_variants = 0, false, {}
     local available, failed = {}, {}
     for _, name in ipairs(event_names) do
         if not watching[name] then
@@ -484,21 +487,63 @@ local function open_direct()
     end
 end
 
-local function open_colored(channel)
+-- Compare the known fixture only. Unknown text is never printed, copied
+-- to the trace, or retained. Report only types and bounded string lengths.
+local function colored_fixture(args, expected)
+    local kind = type(args)
+    if kind ~= "table" then
+        local shape = kind
+        if kind == "string" then shape = shape .. ":" .. #args end
+        return "fixture=" .. (kind == "nil" and "missing" or "not-matched")
+            .. " args=" .. shape
+    end
+    local parts = {}
+    for i = 1, 4 do
+        local v = rawget(args, i)
+        local t = type(v)
+        if t ~= "nil" then
+            parts[#parts + 1] = i .. ":" .. t
+                .. (t == "string" and (":" .. #v) or "")
+        end
+    end
+    local first, second = rawget(args, 1), rawget(args, 2)
+    local result = "not-matched"
+    if first == nil then result = "missing"
+    elseif first == expected and second == nil then result = "match"
+    elseif first == expected then result = "match-extra-args"
+    elseif first == string.sub(expected, 2) then result = "missing-first-character"
+    elseif first == "" then result = "empty-first-argument"
+    elseif first == " " .. expected or first == expected .. " " then
+        result = "match-with-extra-space"
+    elseif second == expected then result = "match-second-argument" end
+    return "fixture=" .. result .. " args=table[" .. table.concat(parts, ",") .. "]"
+end
+
+local function open_colored(channel, args)
     if not running then info("start a trace first"); return end
     if not channel.registered then info("test destination registration unavailable"); return end
     if colored_pending or colored_requests >= 8 then
         info("colored test is pending or limit reached"); return
     end
+    local option = args and args[1]
+    if (option and option ~= "space" and option ~= "nospace")
+            or (args and args[2] ~= nil) then
+        info("/" .. channel.opener .. " [space|nospace]"); return
+    end
+    -- The old Skynet2 prompt alias placed a space after its colored
+    -- command. Compare this explicitly rather than ask the player to
+    -- type a separator manually.
+    local separator = option == "nospace" and "" or " "
     colored_requests = colored_requests + 1
     colored_pending = true
-    append("colored open scheduled channel=" .. channel.id)
+    append("colored open scheduled channel=" .. channel.id .. " separator=" .. #separator)
     if not later(function()
         colored_pending = false
+        colored_variants[channel.id] = #separator
         local ok, result = pcall(function()
-            return ProcessEvent("ACTIVATE_CHAT_USER", channel.command)
+            return ProcessEvent("ACTIVATE_CHAT_USER", channel.command .. separator)
         end)
-        append("colored open channel=" .. channel.id
+        append("colored open channel=" .. channel.id .. " separator=" .. #separator
             .. " call=" .. ((ok and result ~= false) and "returned" or "failed"))
     end) then
         colored_pending = false
@@ -512,13 +557,13 @@ for _, entry in ipairs(colored_channels) do
     local channel = entry
     local ok, result = pcall(RegisterUserCommand, channel.command, function(_, args)
         if not running then return end
-        local matched = type(args) == "table" and args[1] == channel.fixture and args[2] == nil
         append("colored local callback channel=" .. channel.id
-            .. " fixture=" .. (matched and "match" or "not-matched"))
+            .. " " .. colored_fixture(args, channel.fixture)
+            .. " separator=" .. (colored_variants[channel.id] or "unknown"))
     end)
     channel.registered = ok and result ~= false
-    local opener_ok, opener_result = pcall(RegisterUserCommand, channel.opener, function()
-        open_colored(channel)
+    local opener_ok, opener_result = pcall(RegisterUserCommand, channel.opener, function(_, args)
+        open_colored(channel, args)
     end)
     channel.opener_registered = opener_ok and opener_result ~= false
     info("colored test channel=" .. channel.id
@@ -548,4 +593,4 @@ RegisterUserCommand("chatprobe", function(_, args)
     elseif command == "report" then report()
     else info("/chatprobe scan | widgets | commands | start | open | stop | report") end
 end)
-info("loaded (phase 4); /chatprobe for help")
+info("loaded (phase 5); /chatprobe for help")
