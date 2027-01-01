@@ -352,3 +352,24 @@ Mock tests cover the two snapshots, dialog focus and button action
 type, missing APIs, timer cancellation and one-shot execution,
 privacy of target titles, and the absence of widget edits. The
 current K window hierarchy is still unknown until a live capture.
+
+## K window screenshot and interface teardown finding
+
+The user supplied a live screenshot of the open K window. It shows
+character information and alignment at the top, a statistics area on
+the left, faction standings on the right, accomplishments below, and
+native interaction buttons at the bottom. The open space below the
+faction standings is a promising extension location, but only if a
+suitable native container and responsive layout can be verified.
+
+The accompanying error log did not contain the K snapshot output. It
+instead revealed a separate production issue: four deleted IUP handle
+references from the target HUD adapter during interface unload. The
+native game handler had already destroyed the HUD before Skynet's
+cleanup callbacks, including the subsequent session shutdown events.
+Client commit `fccbb26ee6f8271fe79b823647daae3d3546883b` prevents HUD reads/writes after
+the game lifecycle guard becomes false and releases its references on
+shutdown. A regression mock reproduces the stale handles and callback
+order; all five local client suites pass. Live reload verification and
+the K-window chat snapshots remain outstanding. No K-window controls
+or production server code were changed.
