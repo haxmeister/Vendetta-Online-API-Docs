@@ -804,3 +804,24 @@ native grid geometry, duration bounds, cache-confirmed results,
 target changes during confirmation, missing chooser constructors,
 and stale callbacks after teardown. The actual native input
 rendering and edit behavior still need a live game test.
+
+
+## Live acceptance result
+
+The user reported that the native duration chooser worked, then
+confirmed that the live standing and warranty edit checks worked
+after testing assignment/clear, a short grant and countdown,
+extension, and revocation. This completes the initial native target
+information integration on the tested game client.
+
+The flight HUD and character-info dialog use ordinary plugin Lua
+and VO's native widgets, with no additional UI library or custom
+background rendering. The current client feature branch contains
+the integration and the server API remains unchanged.
+
+Remaining limitations are unchanged: the K editor requires a
+confirmed player in radar range and a ready alliance cache for
+the current login. Other platforms, display scales, and unusual
+native layout variants have not been independently live-tested.
+The local tests cover fail-closed behavior, including permissions,
+identity changes and teardown.
