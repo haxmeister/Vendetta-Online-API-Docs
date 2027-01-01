@@ -152,3 +152,30 @@ the window with the read-only probe and identify its native controls before
 considering an extension. No key binding or interaction button is changed
 by the visual probe.
 
+## Visual probe v5: verify the native parent instead of Lua indexing
+
+A later live chat screenshot showed these v4 messages:
+
+- Append could not be verified; reload the interface to reset.
+- Cannot change visibility: owned label not verified.
+- Remove refused: sixth absent; no handles touched.
+- status: sixth absent.
+
+This explains why the prior probe would not remove the row: it required
+the appended label to appear at numeric slot six before it would even
+check the native parent or call Detach. The earlier v3 screenshot showed
+the label rendering on the HUD. The hypothesis is that the native IUP
+child list and Lua numeric child entries are not synchronized after
+Append. The latest screenshot does not establish whether GetParent
+returns the expected panel; the next probe checks that directly.
+
+V5 treats index six as optional when it is absent, but rejects any
+conflicting indexed child. It still requires the original five rows,
+the original panel and frame, and the plugin-owned label's native
+GetParent result to match the panel. It reports the Append return,
+parent verification result, and numeric index state. Detach/Destroy
+still require verified ownership and a verified detached parent.
+
+The mock suite now includes a native Append/Detach that does not update
+the numeric list and a no-op Append that returns the parent without
+attaching anything. Both cases pass. V5 has not been tested in VO yet.

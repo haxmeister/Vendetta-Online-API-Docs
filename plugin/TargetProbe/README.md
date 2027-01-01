@@ -19,38 +19,37 @@ cp plugin/TargetProbe/main.lua "$HOME/.vendetta/plugins/TargetProbe/main.lua"
 Adjust the plugin directory if your installation uses another path.
 Reload the game interface or restart the game.
 
-## Fourth live test: diagnose removal
+## Fifth live test: verify native parent
 
 The first visual test showed that the test label fits the native HUD,
-but the user reported that it did not disappear when removed.
+but the next capture showed that Lua's sixth child entry was missing.
+The revised probe checks the actual native parent rather than requiring
+that index to exist. The five original rows must still match.
 
-Reload the interface before installing another row. In a safe area in
-space, select a target and run:
+Reload the interface before installing another row. Select a target
+and run:
 
 ```text
 /targetprobe add
 /targetprobe status
-/targetprobe hide
 ```
 
-Check whether the label vanishes and whether its space is reclaimed.
-Then run:
+If status says "attached", test:
 
 ```text
+/targetprobe hide
 /targetprobe show
 /targetprobe remove
 /targetprobe status
 ```
 
-Send the short TargetProbe status and remove messages from game chat
-(a screenshot works). The new messages distinguish an unchanged
-attachment, a detached label, and a layout refresh problem. The
-errors log has not reliably captured recent game messages.
+Tell us whether the label hides, shows and disappears after removal.
+A game chat screenshot showing the append, remove and status messages
+works better than the startup-only errors logs.
 
-Hide/show only changes the test label's visibility; it does not
-detach it. No native row, frame size, callback or Skynet data is
-changed. If structural removal cannot be verified, reload the game
-interface instead of forcing a destroy.
+Hide/show changes only the test label's visibility. No native row,
+frame size, callback or Skynet data is changed. If structural removal
+cannot be verified, reload the game interface rather than force it.
 
 ## Read-only snapshot
 
@@ -80,5 +79,6 @@ texlua t/mock-target-probe.lua
 
 This tests snapshots, userdata guards, verified layout matching, add/remove,
 duplicate prevention, rollback on map failure, stale-handle detection,
-hide/show, and an apparent successful Detach that does not remove the row.
+hide/show, a Detach that does not remove the row, and native attachment
+without updates to the Lua numeric child list.
 It cannot confirm behavior in a live game client.

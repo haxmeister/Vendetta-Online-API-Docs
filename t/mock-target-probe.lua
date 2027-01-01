@@ -224,7 +224,7 @@ test_label = panel[6]
 run("hide")
 assert(panel[6] == test_label and test_label.visible == "NO")
 run("status")
-assert(output():find("status: attached; visible=NO", 1, true))
+assert(output():find("status: attached; index=owned; visible=NO", 1, true))
 run("show")
 assert(panel[6] == test_label and test_label.visible == "YES")
 check_rows(panel, rows)
@@ -245,6 +245,55 @@ assert(output():find("detach=ok parent=panel sixth=owned", 1, true))
 assert(output():find("status: attached", 1, true))
 run("hide")
 assert(test_label.visible == "NO")
+check_rows(panel, rows)
+assert(invalid_calls == 0)
+
+-- A native Append may not update Lua's numeric constructor children.
+-- Ownership still requires the native parent relationship, and the
+-- original five native rows must remain unchanged.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+local extra
+env.iup.Append = function(p, w)
+    assert(p == panel and native(w).parent == nil)
+    changes[#changes + 1] = "append-native"
+    native(w).parent, extra = p, w
+    return p
+end
+env.iup.Detach = function(w)
+    assert(w == extra and native(w).parent == panel)
+    changes[#changes + 1] = "detach-native"
+    native(w).parent, extra = nil, nil
+end
+install(env)
+run("add")
+assert(extra and panel[6] == nil)
+assert(table.concat(changes, ",") == "label,append-native,map,refresh")
+run("status")
+assert(output():find("status: attached; index=absent", 1, true))
+local own = extra
+run("hide")
+assert(own.visible == "NO")
+run("show")
+assert(own.visible == "YES")
+run("remove")
+assert(extra == nil and attrs[own].destroyed)
+assert(output():find("five native rows verified", 1, true))
+check_rows(panel, rows)
+assert(invalid_calls == 0)
+
+-- Never treat a missing index alone as proof of attachment.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.iup.Append = function(p, w)
+    changes[#changes + 1] = "append-noop"
+    return p
+end
+install(env)
+run("add")
+assert(table.concat(changes, ",") == "label,append-noop,destroy")
+assert(output():find("parent mismatch; index=absent", 1, true))
+assert(not panel[6])
 check_rows(panel, rows)
 assert(invalid_calls == 0)
 

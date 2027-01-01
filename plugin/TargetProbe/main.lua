@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (fourth live test).
+-- Standalone VO target UI research probe (fifth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -233,36 +233,40 @@ local function dimensions(r, stage)
         .. " panel raster=" .. layout_value(read(function() return r.panel.rastersize end)))
 end
 
+-- Lua's numeric child entries may be the original constructor's
+-- children rather than an updated native list. The live probe saw
+-- a visible appended label but then reported a missing sixth entry.
+-- Require the native GetParent relation for our freshly created
+-- handle, never merely a matching title or a numeric slot.
+local function ownership(r)
+    if not unchanged(r) then return "HUD changed", "unknown" end
+    local sixth = at(r.panel, 6)
+    local indexed = sixth == nil and "absent" or sixth == r.label and "owned" or "different"
+    if indexed == "different" then return "sixth different", indexed end
+    if at(r.panel, 7) ~= nil then return "seventh present", indexed end
+    if parent(r.api, r.label, "vbox") ~= r.panel then return "parent mismatch", indexed end
+    return "attached", indexed
+end
+
 local function attached(r)
-    return unchanged(r) and at(r.panel, 6) == r.label and at(r.panel, 7) == nil
-        and parent(r.api, r.label, "vbox") == r.panel
+    return ownership(r) == "attached"
 end
 
 -- Compact status goes through VO's normal chat print path, independent
 -- of whether the currently uploaded errors log is being updated.
-local function ownership(r)
-    if not unchanged(r) then return "HUD changed" end
-    local sixth = at(r.panel, 6)
-    if sixth == nil then return "sixth absent" end
-    if sixth ~= r.label then return "sixth different" end
-    if at(r.panel, 7) ~= nil then return "seventh present" end
-    if parent(r.api, r.label, "vbox") ~= r.panel then return "parent mismatch" end
-    return "attached"
-end
-
 local function status()
     local r = owned
-    local state = r and ownership(r) or "not tracked"
-    if not r then
+    local state, indexed = "not tracked", "unknown"
+    if r then
+        state, indexed = ownership(r)
+    else
         local api = visual_api()
         local current = api and layout(api)
-        if current then
-            state = state .. (at(current.panel, 6) == nil and "; sixth absent" or "; sixth present")
-        end
+        if current then indexed = at(current.panel, 6) == nil and "absent" or "present" end
     end
     local visible = state == "attached"
         and layout_value(read(function() return r.label.visible end)) or "?"
-    log("status: " .. state .. "; visible=" .. visible .. "; last=" .. last_result)
+    log("status: " .. state .. "; index=" .. indexed .. "; visible=" .. visible .. "; last=" .. last_result)
 end
 
 local function visibility(value)
@@ -287,13 +291,13 @@ end
 local function remove_row()
     local r = owned
     if not r then outcome("No test label is installed"); return end
-    local state = ownership(r)
+    local state, indexed = ownership(r)
     if state ~= "attached" then
-        outcome("Remove refused: " .. state .. "; no handles touched")
+        outcome("Remove refused: " .. state .. "; index=" .. indexed .. "; no handles touched")
         return
     end
     local api = r.api
-    log("remove: attachment verified; calling Detach")
+    log("remove: native parent verified; index=" .. indexed .. "; calling Detach")
     local detached = call(api.Detach, r.label)
     local ok, p = pcall(api.GetParent, r.label)
     local stable = unchanged(r)
@@ -342,8 +346,12 @@ local function add_row()
     end)
     if not kind(api, w, "label") then log("Test label creation could not be verified; reload interface"); return end
     r.label, owned = w, r
-    local ok = call(api.Append, r.panel, w)
-    if not ok or not attached(r) then
+    local ok, result = call(api.Append, r.panel, w)
+    local state, indexed = ownership(r)
+    log("append: " .. (ok and "ok" or "failed")
+        .. "; returned=" .. (result == r.panel and "panel" or type(result))
+        .. "; " .. state .. "; index=" .. indexed)
+    if not ok or state ~= "attached" then
         if attached(r) then
             log("Append returned failure; removing verified test row")
             remove_row()
@@ -387,4 +395,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v4 loaded; /targetprobe [snapshot|add|remove|status|hide|show]")
+log("visual probe v5 loaded; /targetprobe [snapshot|add|remove|status|hide|show]")
