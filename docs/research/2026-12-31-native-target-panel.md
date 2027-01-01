@@ -263,3 +263,21 @@ This verifies copying the native font value and matching the row height
 for this display setting. The matched-font probe has not yet been
 captured at the second display setting, so exact behavior across all
 resolutions is not established. Production Skynet remains unchanged.
+
+## Native target branding: text-only probe v8
+
+The matched native font test was successful in the live client. The
+user also reported that the production target label in Skynet Client
+commit `78953a461d58e9fea1291b17d28dbcf4316128dc` worked in game.
+
+The Skynet website uses an amber (#FFB455) diamond mark and SKYNET
+wordmark. The user approved investigating a text-only version, with
+no texture or image dependency. This probe compares `◈ SKYNET` and
+`SKYNET` in the same amber and verified native font, using the
+existing owned-label append and removal path. Test separately from
+the production standing label; never modify the native game rows.
+
+Glyph availability, actual amber rendering, and mobile layout remain
+to be checked in the live game. Mock tests verify the supplied text,
+color and inherited font, not rendering. The production client and
+server are unchanged by this branding experiment.

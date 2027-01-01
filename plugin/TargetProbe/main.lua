@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (seventh live test).
+-- Standalone VO target UI research probe (eighth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -364,7 +364,7 @@ local function remove_row()
     outcome("Test label removed; five native rows verified")
 end
 
-local function add_row()
+local function add_row(title, color)
     if owned then log("A test label is already tracked; /targetprobe remove first"); return end
     local target = read(function() return GetTargetInfo() end)
     if type(target) ~= "string" or target == "" then log("Select a target in space first"); return end
@@ -388,8 +388,8 @@ local function add_row()
     log("font reference=" .. tostring(font) .. " (" .. type(font) .. ")")
     dimensions(r, "before append")
     local w = read(function()
-        return api.label({title = "Skynet: Test label", expand = "HORIZONTAL",
-            fgcolor = "86 221 230", font = font})
+        return api.label({title = title or "Skynet: Test label", expand = "HORIZONTAL",
+            fgcolor = color or "86 221 230", font = font})
     end)
     if not kind(api, w, "label") then log("Test label creation could not be verified; reload interface"); return end
     r.label, owned = w, r
@@ -436,16 +436,18 @@ RegisterUserCommand("targetprobe", function(_, args)
     local action = args and args[1]
     local fn = snapshot
     if action == "add" then fn = add_row
+    elseif action == "brand" then fn = function() add_row("◈ SKYNET", "255 180 85") end
+    elseif action == "plain" then fn = function() add_row("SKYNET", "255 180 85") end
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
     elseif action == "typography" then fn = typography
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v7 loaded; /targetprobe [snapshot|add|remove|status|hide|show|typography]")
+log("visual probe v8 loaded; /targetprobe [snapshot|add|brand|plain|remove|status|hide|show|typography]")

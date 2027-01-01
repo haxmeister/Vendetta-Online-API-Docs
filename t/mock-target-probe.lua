@@ -330,6 +330,26 @@ run("add")
 assert(#changes == 0 and panel[6] == nil)
 assert(output():find("no verified numeric font", 1, true))
 
+-- Amber wordmark variants use the same owned, native-font label path.
+-- Both can be removed without changing the original five rows.
+for _, variant in ipairs({{"brand", "◈ SKYNET"}, {"plain", "SKYNET"}}) do
+    lines, command = {}, nil
+    env, panel, rows, frame, changes = visual_environment()
+    attrs[env.HUD.targetshiptype].font = "18.731707317073"
+    install(env)
+    run(variant[1])
+    test_label = panel[6]
+    assert(test_label and test_label.title == variant[2])
+    assert(test_label.fgcolor == "255 180 85")
+    assert(test_label.font == env.HUD.targetshiptype.font)
+    assert(table.concat(changes, ",") == "label,append,map,refresh")
+    check_rows(panel, rows)
+    run("remove")
+    assert(panel[6] == nil and attrs[test_label].destroyed)
+    check_rows(panel, rows)
+    assert(invalid_calls == 0)
+end
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()

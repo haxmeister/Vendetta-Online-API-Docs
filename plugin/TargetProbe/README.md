@@ -73,6 +73,32 @@ it again after the interface reloads.
 The typography command only reads attributes. Add sets the font of
 the owned test label, never of the native labels.
 
+## Eighth live test: amber wordmark
+
+Temporarily disable **Show target standing** for your character on the
+Skynet website and reload the game interface, so the production
+Skynet label cannot conflict with the test row. Select a target in space.
+
+```text
+/targetprobe brand
+/targetprobe typography
+```
+
+The test creates only a single amber label, `◈ SKYNET`, using the
+current native target font. Check whether the diamond renders correctly
+and whether the text fits the HUD. To compare the plain-text fallback:
+
+```text
+/targetprobe remove
+/targetprobe plain
+```
+
+When finished, run `/targetprobe remove`, restore your previous
+standing display preference and reload the interface. No images,
+external UI libraries, fixed font sizes, or production code changes
+are involved. The mock tests cannot verify glyph rendering on VO
+or mobile.
+
 ## Read-only snapshot
 
 ```text
