@@ -624,3 +624,27 @@ controls yet. The separate strips test color rendering before
 any investigation of layering. Mock tests verify the new tree,
 its colors, computed dimensions, missing constructor refusal and
 owned-tree removal. Production code remains unchanged.
+
+## K v23: inspect native faction row styling
+
+The user chose not to pursue custom background rendering and noted
+that the game's existing faction standings rows already have a
+suitable border and background. V22 was not required for this design.
+
+The historical research repository documents
+[FactionStandingTemplate](../functions/FactionStandingTemplate.md)
+as accepting a frame factory and filler factory and
+[factioncontroltemplate3](../functions/factioncontroltemplate3.md)
+as a faction indicator constructor. These are historical leads, not
+verified current capabilities.
+
+The new kfaction command waits for the verified open K layout and
+reads the first two native faction rows and their bounded child
+trees. It records class names, numeric/enum background, border,
+margin and raster values, and the shapes of texture-related
+attributes. It checks the two documented historical factory names,
+candidate IUP wrappers, and a bounded inventory of enumerable IUP
+frame/fill/box/panel functions. No constructors, native modifications,
+textures, captions, or callbacks are invoked or extracted.
+The mock confirms the command works without mutation APIs and does
+not print titles or texture names. Production remains unchanged.

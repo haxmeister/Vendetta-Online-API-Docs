@@ -294,6 +294,30 @@ window has closed or changed, reload rather than forcing removal.
 The kvbox and kpanel commands are unchanged. No production
 Skynet code is changed.
 
+## Twenty-third live test: inspect faction row containers
+
+The user pointed out that VO's native faction standings rows already
+have an attractive border and background. Rather than drawing a
+custom background, inspect the first two native rows and their
+container types.
+
+With K closed:
+
+```text
+/targetprobe kfaction
+```
+
+Open K immediately and leave it open for at least six seconds.
+Capture the K faction chat lines through END K faction style.
+Nothing is added or changed; there is no removal timer. The probe
+reports the available historical faction factories, named and
+enumerable IUP frame/fill/box wrappers, and the verified native row
+types, color, margin, geometry and border attributes. Texture names
+and player/faction captions are not printed. No factory is called.
+
+This is read-only research. No custom images, canvases, or changes to
+production Skynet are needed for this test.
+
 ## Read-only snapshot
 
 ```text

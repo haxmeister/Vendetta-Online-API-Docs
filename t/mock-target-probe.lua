@@ -958,6 +958,34 @@ local first_strip = strip_row[1]
 timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and attrs[first_strip].destroyed and invalid_calls == 0)
 
+-- Read-only faction style inspection must neither call native
+-- factories nor disclose titles or texture identifiers.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+local row = widget("frame", nil, widget("hbox", nil,
+    widget("label", "Private faction label"), widget("progressbar", "Private rating")))
+attrs[row].parent, attrs[row].bgcolor, attrs[row].border = factions, "24 32 40", "YES"
+attrs[row].image = "Private texture name"
+attrs[factions][1] = row
+e.FactionStandingTemplate = function() error("factory must not be called") end
+e.factioncontroltemplate3 = function() error("factory must not be called") end
+e.iup.customframe = function() error("wrapper must not be called") end
+e.iup.Append, e.iup.Destroy, e.iup.Map = nil, nil, nil
+install(e)
+run("kfaction")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(#changes == 0 and not column[3] and factions[1] == row)
+assert(output():find("FactionStandingTemplate=function", 1, true))
+assert(output():find("customframe", 1, true))
+assert(output():find("K faction list/1 frame bgcolor=24 32 40", 1, true))
+assert(output():find("K faction list/1/1/2 progressbar", 1, true))
+assert(output():find("END K faction style", 1, true))
+assert(not output():find("Private faction label", 1, true))
+assert(not output():find("Private rating", 1, true))
+assert(not output():find("Private texture name", 1, true))
+assert(invalid_calls == 0)
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()

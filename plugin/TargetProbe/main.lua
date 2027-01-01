@@ -759,6 +759,89 @@ local function k_layout(api)
         factions = factions, buttons1 = buttons1, native_button = buttons1[1], anchors = anchors}
 end
 
+-- Inspect the actual faction rows for a native background container.
+-- No constructor calls, layout edits, captions, or asset names.
+local function k_faction_style()
+    local api = read(function() return iup end)
+    if not api or type(read(function() return api.GetType end)) ~= "function"
+        or type(read(function() return api.GetParent end)) ~= "function" then
+        log("K faction: read API unavailable")
+        return
+    end
+    local r = k_layout(api)
+    if not r then log("K faction: expected open layout not verified"); return end
+    log("K faction factories: FactionStandingTemplate="
+        .. type(read(function() return FactionStandingTemplate end))
+        .. " factioncontroltemplate3="
+        .. type(read(function() return factioncontroltemplate3 end)))
+    local candidates = {}
+    for _, key in ipairs({"frame", "stationframe", "flatframe", "backgroundbox",
+        "hbox", "vbox", "cbox", "zbox", "filler", "fill", "progressbar"}) do
+        candidates[#candidates+1] = key .. "=" .. type(read(function() return api[key] end))
+    end
+    log("K faction iup: " .. table.concat(candidates, " "))
+    -- Some VO-specific wrappers may be defined as raw table entries.
+    -- Bounded enumeration only of IUP factory names, no global walk.
+    if type(api) == "table" then
+        local names, count = {}, 0
+        local ok = pcall(function()
+            for key, value in pairs(api) do
+                count = count + 1
+                if count > 512 then break end
+                if type(key) == "string" and #key <= 64 and key:match("^[%a_][%w_]*$")
+                    and type(value) == "function" then
+                    local low = key:lower()
+                    if low:find("frame", 1, true) or low:find("fill", 1, true)
+                        or low:find("box", 1, true) or low:find("panel", 1, true) then
+                        names[#names+1] = key
+                        if #names >= 32 then break end
+                    end
+                end
+            end
+        end)
+        table.sort(names)
+        log("K faction enumerable wrappers: "
+            .. (ok and (#names > 0 and table.concat(names, " ") or "none") or "unavailable")
+            .. ((count > 512 or #names >= 32) and "; bounded" or ""))
+    end
+    local containers = {vbox=true, hbox=true, zbox=true, cbox=true,
+        frame=true, backgroundbox=true, gridbox=true, scrollbox=true}
+    local total, seen = 0, {}
+    local function inspect(w, path, depth)
+        if total >= 18 or seen[w] or type(w) ~= "userdata" then return end
+        local typ = read(function() return api.GetType(w) end)
+        if type(typ) ~= "string" or #typ > 32 or not typ:match("^[%w_]+$") then return end
+        total = total + 1
+        seen[w] = true
+        local values = {}
+        for _, key in ipairs({"bgcolor", "bordercolor", "border", "bordersize",
+            "margin", "gap", "rastersize"}) do
+            values[#values+1] = key .. "=" .. layout_value(read(function() return w[key] end))
+        end
+        log("K faction " .. path .. " " .. typ .. " " .. table.concat(values, " "))
+        if containers[typ] or depth == 1 then
+            local style = {}
+            for _, key in ipairs({"image", "bgimage", "background", "uv", "centeruv",
+                "borderimage", "frameimage", "flat", "sunken"}) do
+                style[#style+1] = key .. "=" .. shape(read(function() return w[key] end))
+            end
+            log("K faction " .. path .. " style " .. table.concat(style, " "))
+        end
+        -- First two rows only, then bounded descendants of confirmed containers.
+        if depth < 5 and containers[typ] then
+            for i = 1, depth == 0 and 2 or 6 do
+                if total >= 18 then break end
+                local child = at(w, i)
+                if type(child) ~= "userdata"
+                    or read(function() return api.GetParent(child) end) ~= w then break end
+                inspect(child, path .. "/" .. i, depth + 1)
+            end
+        end
+    end
+    inspect(r.factions, "list", 0)
+    log("END K faction style; " .. total .. " verified widgets; read-only")
+end
+
 local function k_same(r)
     local current = k_layout(r.api)
     if not current or current.menu ~= r.menu or current.column ~= r.column
@@ -1226,6 +1309,7 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "layout" then fn = function() add_row(nil, nil, true) end
     elseif action == "k" then fn = function() k_snapshot("immediate") end
     elseif action == "kafter" then fn = k_after
+    elseif action == "kfaction" then fn = function() k_visual_after(k_faction_style) end
     elseif action == "kadd" then fn = function() k_visual_after(k_add) end
     elseif action == "kpanel" then fn = function() k_visual_after(function() k_add(true) end) end
     elseif action == "kvbox" then fn = function() k_visual_after(function() k_add(true, true) end) end
@@ -1237,10 +1321,10 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kvbox|kcanvas|kremove|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|kcanvas|kremove|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v22 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kvbox|kcanvas|kremove|remove|status|hide|show|typography]")
+log("visual probe v23 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|kcanvas|kremove|remove|status|hide|show|typography]")
