@@ -162,6 +162,36 @@ but never invokes them. The timer is cancelled on interface unload.
 No native widget, key binding, interaction button, or production
 Skynet code is changed.
 
+## Thirteenth live test: temporary K right-column label
+
+The v12 capture identified the faction standings column inside
+CharInfoMenu. V13 offers a deliberately limited visual test of
+appending a single owned label to that outer column, not the
+dynamic faction list itself.
+
+With the K window closed and a player selected, run:
+
+```text
+/targetprobe kadd
+```
+
+Immediately press K. Keep the window open. After six seconds,
+look for the amber `SKYNET - test` label and take a screenshot.
+It will attempt verified removal twenty seconds after it appears;
+leave K open until then. Report where it appeared and whether it
+disappeared. If it refuses or remains, close the dialog and reload
+the game interface. If the same native window is still available,
+`/targetprobe kremove` followed by K schedules a manual removal.
+
+The test requires an open CharInfoMenu dialog with the live-captured
+path and exact native headings and button rows. It copies the
+native faction heading font, checks native parents before/after
+attachment, and verifies detachment before destroying only the
+owned label. It does not mutate the native list, buttons, frame
+dimensions or callbacks. A closed or changed layout stops removal
+without accessing the owned label. Native rendering, sizing and
+cleanup still need live verification. Production Skynet is unchanged.
+
 ## Read-only snapshot
 
 ```text

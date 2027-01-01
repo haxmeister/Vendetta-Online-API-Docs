@@ -396,3 +396,34 @@ K screenshot are recognized, including Faction Standings and the
 native interaction buttons; other titles remain summarized. It
 also cancels the scheduled read on interface unload. Mock tests
 pass. No actual K window tree or modification is yet verified.
+
+## K v12 live capture: verified right-column path
+
+The delayed snapshot successfully walked CharInfoMenu. The main
+content vbox is at path 1/1/1/1. Its second child contains a split
+hbox whose first vbox has the Statistics: label and multiline
+widget, and whose second vbox is the faction standings column:
+
+```text
+CharInfoMenu[1][1][1][1][2][1] (hbox)
+  [1] vbox: Statistics: label, multiline
+  [2] vbox (expand=VERTICAL)
+    [1] Faction Standings: label
+    [2] vbox (expand=VERTICAL)
+```
+
+The main content's third child holds the two native interaction
+button rows, including Give Money and Close. The faction list's
+internal children were not exposed in the supplied numeric tree.
+Do not attach a probe to that dynamic list or change its callbacks.
+
+V13 schedules a one-label test after six seconds, only when the
+named root is an open dialog and all captured anchors match.
+The new label uses the faction heading font and amber text. It
+is appended to the outer column after the two native children
+and attempts verified removal twenty seconds later, with K still
+open. The column's real placement is unknown because the existing
+inner vbox expands vertically. The mock covers placement in the
+tree, indexed/native-only append, closed-window refusal, safe
+removal, unfamiliar layout refusal, and rollback after map failure.
+No production code changes are made by this experiment.

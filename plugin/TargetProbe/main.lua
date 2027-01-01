@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (twelfth live test).
+-- Standalone VO target UI research probe (thirteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -670,35 +670,195 @@ local function k_snapshot(mode)
 end
 
 local k_timer, k_generation, k_unloading = nil, 0, false
+local k_owned
 local function cancel_k()
     k_generation = k_generation + 1
     local previous = k_timer
     k_timer = nil
     if previous then pcall(function() previous:Kill() end) end
 end
-local function k_after()
-    -- One explicit timer only. Do not open the dialog, send a command,
-    -- bind keys, subscribe to native UI callbacks, or edit any widget.
-    if k_unloading then return end
+
+local function k_schedule(delay, fn)
+    if k_unloading then return false end
     cancel_k()
     local generation = k_generation
     local timer = read(function() return Timer() end)
-    if not timer then log("K timer unavailable; try /targetprobe k while the window is open"); return end
+    if not timer then log("K timer unavailable"); return false end
     k_timer = timer
     local ok, result = pcall(function()
-        return timer:SetTimeout(6000, function()
+        return timer:SetTimeout(delay, function()
             if k_unloading or k_generation ~= generation or k_timer ~= timer then return end
             k_timer = nil
-            if not pcall(k_snapshot, "delayed") then log("K snapshot stopped by unexpected error") end
+            if not pcall(fn) then log("K probe stopped by unexpected error; reload interface if a test row remains") end
         end)
     end)
     if not ok or result == false then
         k_timer = nil
         pcall(function() timer:Kill() end)
         log("K timer could not be armed")
+        return false
+    end
+    return true
+end
+
+local function k_after()
+    if k_schedule(6000, function() k_snapshot("delayed") end) then
+        log("Open K now and leave it open for at least 6 seconds")
+    end
+end
+
+-- The v12 live capture identified this precise path to the right-hand
+-- faction standings column. Match the native parent relations and
+-- named headings on both sides; do not search/extend the dynamic
+-- faction list itself or edit existing buttons.
+local function k_layout(api)
+    local menu = read(function() return CharInfoMenu end)
+    if not kind(api, menu, "dialog") then return end
+    if read(function() return menu.visible end) ~= "YES" then return end
+    local function child_of(w, i, expected)
+        local c = at(w, i)
+        if type(c) ~= "userdata" or read(function() return api.GetParent(c) end) ~= w then return end
+        if expected and not kind(api, c, expected) then return end
+        return c
+    end
+    local top = child_of(menu, 1)
+    if not top then return end
+    local outer = child_of(top, 1, "frame")
+    local inner = outer and child_of(outer, 1, "frame")
+    local main = inner and child_of(inner, 1, "vbox")
+    local details = main and child_of(main, 2, "vbox")
+    local split = details and child_of(details, 1, "hbox")
+    local stats = split and child_of(split, 1, "vbox")
+    local column = split and child_of(split, 2, "vbox")
+    if not stats or not column then return end
+    local stats_title = child_of(stats, 1, "label")
+    local stats_body = child_of(stats, 2, "multiline")
+    local heading = child_of(column, 1, "label")
+    local factions = child_of(column, 2, "vbox")
+    if not stats_title or not stats_body or not heading or not factions
+        or read(function() return stats_title.title end) ~= "Statistics:"
+        or read(function() return heading.title end) ~= "Faction Standings:" then return end
+    local controls = child_of(main, 3, "vbox")
+    local buttons1 = controls and child_of(controls, 1, "hbox")
+    local buttons2 = controls and child_of(controls, 2, "hbox")
+    if not buttons1 or not buttons2 then return end
+    local anchors = {top, outer, inner, main, details, split, stats,
+        stats_title, stats_body, controls, buttons1, buttons2}
+    for row, box in ipairs({buttons1, buttons2}) do
+        local count = row == 1 and 5 or 6
+        for i = 1, count do
+            local w = child_of(box, i, i == 5 and "fill" or "button")
+            if not w then return end
+            anchors[#anchors+1] = w
+        end
+        if at(box, count+1) ~= nil then return end
+    end
+    if read(function() return buttons1[1].title end) ~= "Give Money"
+        or read(function() return buttons2[6].title end) ~= "Close" then return end
+    return {api = api, menu = menu, column = column, heading = heading,
+        factions = factions, anchors = anchors}
+end
+
+local function k_same(r)
+    local current = k_layout(r.api)
+    if not current or current.menu ~= r.menu or current.column ~= r.column
+        or current.heading ~= r.heading or current.factions ~= r.factions then return false end
+    for i, w in ipairs(r.anchors) do
+        if current.anchors[i] ~= w then return false end
+    end
+    return true
+end
+
+local function k_attached(r)
+    if not k_same(r) then return false end
+    local third = at(r.column, 3)
+    return (third == nil or third == r.label) and at(r.column, 4) == nil
+        and parent(r.api, r.label, "vbox") == r.column
+end
+
+local function k_remove()
+    local r = k_owned
+    if not r then log("K: no test label tracked"); return end
+    if not k_attached(r) then
+        log("K remove refused: window closed or layout changed; no handles touched")
+        log("Reopen the same K window and use /targetprobe kremove, or reload interface")
         return
     end
-    log("Open K now and leave it open for at least 6 seconds")
+    local api = r.api
+    local detached = call(api.Detach, r.label)
+    local ok, p = pcall(api.GetParent, r.label)
+    if not detached or not ok or p ~= nil or not k_same(r) or at(r.column, 3) ~= nil then
+        log("K remove stopped: detachment not verified; reload interface")
+        return
+    end
+    if not call(api.Destroy, r.label) then log("K destroy failed; reload interface"); return end
+    k_owned = nil
+    if not call(api.Refresh, r.column) or not k_same(r) or at(r.column, 3) ~= nil then
+        log("K test label removed, but layout refresh not verified")
+        return
+    end
+    log("K test label removed; native heading, faction list and buttons unchanged")
+end
+
+local function k_add()
+    if k_owned then log("K: test label already tracked; remove or reload interface first"); return end
+    local api = visual_api()
+    local r = api and k_layout(api)
+    if not r or at(r.column, 3) ~= nil then
+        log("K: expected open character-info layout not verified; nothing changed")
+        return
+    end
+    local font = read(function() return r.heading.font end)
+    local numeric = (type(font) == "number" or type(font) == "string") and tonumber(font)
+    if not numeric or numeric <= 0 or numeric >= math.huge or numeric ~= numeric then
+        log("K: native heading font not verified; nothing changed")
+        return
+    end
+    log("K: right column verified; native heading font=" .. tostring(font))
+    local w = read(function()
+        return api.label({title = "SKYNET - test", font = font,
+            fgcolor = "255 180 85", expand = "HORIZONTAL"})
+    end)
+    if not kind(api, w, "label") then log("K label creation not verified; reload interface"); return end
+    local parent_ok, p = pcall(api.GetParent, w)
+    if not parent_ok or p ~= nil then log("K label not verified detached; reload interface"); return end
+    r.label, k_owned = w, r
+    local appended = call(api.Append, r.column, w)
+    if not appended or not k_attached(r) then
+        if k_attached(r) then
+            k_remove()
+        else
+            local ok, current_parent = pcall(api.GetParent, w)
+            if ok and current_parent == nil and k_same(r) and at(r.column, 3) == nil
+                and call(api.Destroy, w) then k_owned = nil end
+        end
+        log("K append not verified; reload interface if a test row remains")
+        return
+    end
+    local mapped, result = call(api.Map, w)
+    if not mapped or (type(result) == "number" and result ~= 0)
+        or not call(api.Refresh, r.column) or not k_attached(r) then
+        log("K map/refresh failed; attempting verified removal")
+        k_remove()
+        return
+    end
+    local actual = read(function() return w.font end)
+    local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
+    log("K test label appended; native heading, faction list and buttons unchanged")
+    log("K font match=" .. (value and math.abs(value-numeric) < 0.01 and "YES" or "NO")
+        .. " raster=" .. layout_value(read(function() return w.rastersize end)))
+    if not k_schedule(20000, k_remove) then
+        log("K automatic removal timer unavailable; removing now")
+        k_remove()
+        return
+    end
+    log("K test will remove itself in 20 seconds; leave K open")
+end
+
+local function k_visual_after(fn)
+    if k_schedule(6000, fn) then
+        log("Open K now and leave it open for at least 6 seconds")
+    end
 end
 
 -- Cancel the probe's own pending read on interface unload; VO can
@@ -709,6 +869,7 @@ if type(register) == "function" then
     function lifecycle:UNLOAD_INTERFACE()
         k_unloading = true
         cancel_k()
+        k_owned = nil
     end
     pcall(register, lifecycle, "UNLOAD_INTERFACE")
 end
@@ -723,16 +884,18 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "layout" then fn = function() add_row(nil, nil, true) end
     elseif action == "k" then fn = function() k_snapshot("immediate") end
     elseif action == "kafter" then fn = k_after
+    elseif action == "kadd" then fn = function() k_visual_after(k_add) end
+    elseif action == "kremove" then fn = function() k_visual_after(k_remove) end
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
     elseif action == "typography" then fn = typography
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kremove|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v12 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|remove|status|hide|show|typography]")
+log("visual probe v13 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kremove|remove|status|hide|show|typography]")

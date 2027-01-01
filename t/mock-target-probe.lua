@@ -547,6 +547,130 @@ run("kafter")
 assert(output():find("K timer unavailable", 1, true))
 assert(#changes == 0 and invoked == 0 and invalid_calls == 0)
 
+-- K visual experiment: exact v12 indexed character-info hierarchy.
+-- The owned label is appended to the outer right column, not its
+-- dynamic faction list, and removed while the same dialog is open.
+local function k_visual_environment()
+    local e, _, _, _, changes = visual_environment()
+    local stitle = widget("label", "Statistics:")
+    local stats = widget("vbox", nil, stitle, widget("multiline", "Private stats"))
+    local heading = widget("label", "Faction Standings:")
+    attrs[heading].font = "18.731707317073"
+    local factions = widget("vbox", nil, widget("hbox", nil, widget("label", "Faction")))
+    local column = widget("vbox", nil, heading, factions)
+    local split = widget("hbox", nil, stats, column)
+    local details = widget("vbox", nil, split, widget("vbox", nil))
+    local buttons1 = widget("hbox", nil, widget("button", "Give Money"),
+        widget("button", "Message"), widget("button", "Ignore"),
+        widget("button", "Group Invite"), widget("fill", nil))
+    local buttons2 = widget("hbox", nil, widget("button", "Guild Invite"),
+        widget("button", "Buddy Invite"), widget("button", "Duel Challenge"),
+        widget("button", "Trade"), widget("fill", nil), widget("button", "Close"))
+    local controls = widget("vbox", nil, buttons1, buttons2)
+    local main = widget("vbox", nil, widget("vbox", nil), details, controls)
+    local top = widget("vbox", nil, widget("frame", nil, widget("frame", nil, main)))
+    local menu = widget("dialog", nil, top)
+    attrs[menu].visible = "NO"
+    e.CharInfoMenu = menu
+    local timers = {}
+    e.Timer = function()
+        local t = {}
+        function t:SetTimeout(ms, fn) self.ms, self.fn = ms, fn end
+        function t:Kill() self.killed = true end
+        timers[#timers+1] = t
+        return t
+    end
+    return e, menu, column, heading, factions, controls, timers, changes
+end
+
+lines, command = {}, nil
+local e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+install(e)
+run("kadd")
+assert(#changes == 0 and timers[1].ms == 6000)
+attrs[menu].visible = "YES"
+timers[1].fn()
+local label = assert(column[3])
+assert(label.title == "SKYNET - test" and label.font == heading.font
+    and label.fgcolor == "255 180 85")
+assert(column[1] == heading and column[2] == factions and not column[4])
+assert(controls[1][1].title == "Give Money" and controls[2][6].title == "Close")
+assert(table.concat(changes, ",") == "label,append,map,refresh")
+assert(timers[2].ms == 20000)
+timers[2].fn()
+assert(not column[3] and attrs[label].destroyed)
+assert(column[1] == heading and column[2] == factions)
+assert(output():find("K test label removed", 1, true))
+assert(invalid_calls == 0)
+
+-- Closed window: no changes. Opening a verified window later works.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+install(e)
+run("kadd")
+timers[1].fn()
+assert(#changes == 0 and not column[3])
+assert(output():find("expected open character-info layout not verified", 1, true))
+run("kadd")
+attrs[menu].visible = "YES"
+timers[2].fn()
+label = assert(column[3])
+attrs[menu].visible = "NO"
+local count = #changes
+timers[3].fn()
+assert(column[3] == label and #changes == count)
+assert(output():find("K remove refused", 1, true))
+run("kremove")
+attrs[menu].visible = "YES"
+timers[4].fn()
+assert(not column[3] and attrs[label].destroyed and invalid_calls == 0)
+
+-- VO's live Append may not populate the new numeric slot.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+local attached_label
+e.iup.Append = function(p, w)
+    assert(p == column and not native(w).parent)
+    native(w).parent, attached_label = p, w
+    return p
+end
+e.iup.Detach = function(w)
+    assert(w == attached_label and native(w).parent == column)
+    native(w).parent, attached_label = nil, nil
+end
+install(e)
+run("kadd")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(attached_label and not column[3])
+local saved_label = attached_label
+timers[2].fn()
+assert(not attached_label and attrs[saved_label].destroyed)
+assert(column[1] == heading and column[2] == factions and invalid_calls == 0)
+
+-- No edit if the layout is unfamiliar, even if the headings look close.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+heading.title = "Other heading"
+install(e)
+run("kadd")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(#changes == 0 and not column[3] and invalid_calls == 0)
+
+-- Mapping failure rolls back the K test without changing native rows.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.Map = function(w) native(w); return 1 end
+install(e)
+run("kadd")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(not column[3] and column[1] == heading and column[2] == factions)
+assert(output():find("K map/refresh failed", 1, true))
+assert(output():find("K test label removed", 1, true))
+assert(invalid_calls == 0)
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()
