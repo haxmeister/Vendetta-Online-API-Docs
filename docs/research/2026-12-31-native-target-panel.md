@@ -582,3 +582,21 @@ until reload instead of touching stale handles. Mock tests cover
 successful registration, removal, name collision, and failed
 unregistration. Native rendering and resource lifetime are
 still unverified. Production Skynet is unchanged.
+
+## K v21: plain styled vbox
+
+The user preferred a direct native layout styling test rather than
+an image. V20 was not live-tested; its generated image path and
+resource management are removed in v21. The new kvbox command
+reuses the measured button grid and the padded inner vbox, but
+omits the frame entirely. The vbox requests bgcolor=24 32 40 and
+the separator remains outside it. Chat reports the vbox color,
+margin, gap, and raster. The original kpanel command retains the
+borderless frame for comparison.
+
+The previous vbox color readback occurred within a themed frame;
+it did not establish whether a plain vbox draws a background.
+The new test isolates that question. Mock coverage confirms the
+unframed tree, equal button sizes and safe removal without a
+frame or image constructor. Native rendering remains unverified.
+No production changes were made.

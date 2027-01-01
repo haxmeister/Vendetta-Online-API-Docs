@@ -238,38 +238,34 @@ unfamiliar structure, or failed ownership checks stop the experiment.
 Actual native button styling, layout on smaller displays, callbacks,
 and cleanup need live verification. Production Skynet is unchanged.
 
-## Twentieth live test: generated solid-color image
+## Twenty-first live test: plain styled vbox
 
-The v19 run confirmed the frame accepted border=NO and the dark
-RGB attributes, but the game still drew its themed frame. The
-client exposes image, SetHandle, and GetHandle.
+The v19 frame accepted border=NO and a dark background attribute,
+but still drew its themed surface. The v20 image experiment was
+not needed and has been removed from the probe.
 
-With K closed, run:
+With K closed and a target selected, run:
 
 ```text
-/targetprobe kimage
+/targetprobe kvbox
 ```
 
 Open K immediately and leave it open for at least six seconds.
-This repeats the aligned test panel using an original, generated
-16x16 solid-color image as the owned frame's IMAGE attribute.
-A small color swatch below the controls independently tests whether
-the ordinary image label draws that image. The image is generated
-in Lua; no external file, native asset, or library is used.
+The existing aligned button grid and spacing are retained.
+The contents now sit directly in a vbox with bgcolor=24 32 40,
+with no frame or image. The spacer is outside the colored vbox.
+Check whether the background visibly becomes darker and capture
+the panel and the K plain vbox chat line.
 
-Capture the panel and the chat lines beginning with K generated
-and K image readback. Leave K open for thirty seconds after it
-appears and check that the test panel removes itself. The probe
-releases the named image only after verified removal of the owned
-panel. If the window closes or verification fails, reload the
-interface rather than forcing destruction of an uncertain handle.
-The normal kpanel command is unchanged.
+Leave K open for thirty seconds after the section appears so it
+can remove itself. The original kpanel command remains available
+for comparison. All controls remain test-only, and no server
+requests or native game actions are added.
 
-The legacy indexed image constructor and named handle API are
-documented by IUP, but this version's native image creation,
-drawing, frame support, and cleanup must be tested in VO itself.
-The local mock covers registration, a name collision, and failed
-unregistration. No production Skynet code is changed.
+The mock verifies the unframed layout, dark attribute, matching
+button sizes and owned-tree removal even without a frame factory.
+Live drawing is unverified: reading back a color does not prove
+that a layout container paints the color. Production is unchanged.
 
 ## Read-only snapshot
 

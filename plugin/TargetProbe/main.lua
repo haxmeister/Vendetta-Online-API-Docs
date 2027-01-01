@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (twentieth live test).
+-- Standalone VO target UI research probe (nineteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -670,7 +670,7 @@ local function k_snapshot(mode)
 end
 
 local k_timer, k_generation, k_unloading = nil, 0, false
-local k_owned, k_image_resource
+local k_owned
 local function cancel_k()
     k_generation = k_generation + 1
     local previous = k_timer
@@ -795,73 +795,6 @@ local function k_attached(r)
         and parent(r.api, r.label, "vbox") == r.column and k_members(r)
 end
 
--- An image is not part of the visual tree. Keep a separate owned
--- resource record and release it only after all referencing widgets
--- have been destroyed and our exact registered name is unbound.
-local function k_release_image(resource)
-    if k_unloading or resource ~= k_image_resource then return false end
-    local api = resource.api
-    local ok, current = pcall(api.GetHandle, resource.name)
-    if not ok or current ~= resource.handle then
-        log("K image name no longer verified; reload interface")
-        return false
-    end
-    local cleared = call(api.SetHandle, resource.name, nil)
-    local checked, remaining = pcall(api.GetHandle, resource.name)
-    if not cleared or not checked or remaining ~= nil then
-        log("K image unregistration not verified; leave image alive until reload")
-        return false
-    end
-    if not kind(api, resource.handle, "image") or not call(api.Destroy, resource.handle) then
-        log("K image destroy not verified; reload interface")
-        return false
-    end
-    k_image_resource = nil
-    log("K generated color image released")
-    return true
-end
-
-local function k_prepare_image(api, color)
-    if k_image_resource then log("K image already tracked; reload interface first"); return end
-    for _, key in ipairs({"image", "SetHandle", "GetHandle"}) do
-        if type(read(function() return api[key] end)) ~= "function" then
-            log("K image capability unavailable: " .. key)
-            return
-        end
-    end
-    local name = "Skynet_TargetProbe_Dark_v20"
-    local ok, existing = pcall(api.GetHandle, name)
-    if not ok or existing ~= nil then log("K image name occupied or unavailable; nothing changed"); return end
-    -- Original, uniform indexed pixels using the documented older
-    -- IupLua image constructor; no files or game asset references.
-    local pixels = {colors = {color}}
-    for y = 1, 16 do
-        local line = {}
-        for x = 1, 16 do line[x] = 1 end
-        pixels[y] = line
-    end
-    local image = read(function() return api.image(pixels) end)
-    if not kind(api, image, "image") then
-        log("K generated image type not verified; reload interface")
-        return
-    end
-    local resource = {api = api, handle = image, name = name}
-    k_image_resource = resource
-    local registered = call(api.SetHandle, name, image)
-    local checked, current = pcall(api.GetHandle, name)
-    if not registered or not checked or current ~= image then
-        if checked and current == image then
-            k_release_image(resource)
-        elseif checked and current == nil and call(api.Destroy, image) then
-            k_image_resource = nil
-        end
-        log("K image handle registration not verified; reload if needed")
-        return
-    end
-    log("K generated 16x16 solid-color image registered")
-    return resource
-end
-
 local function k_remove()
     local r = k_owned
     if not r then log("K: no test label tracked"); return end
@@ -880,7 +813,6 @@ local function k_remove()
     end
     if not call(api.Destroy, r.label) then log("K destroy failed; reload interface"); return end
     k_owned = nil
-    if r.image_resource then k_release_image(r.image_resource) end
     if not call(api.Refresh, r.column) or not k_same(r) or at(r.column, 3) ~= nil then
         log("K test label removed, but layout refresh not verified")
         return
@@ -924,7 +856,7 @@ local function k_dimensions(value)
     if w and h and w > 0 and h > 0 and w < math.huge and h < math.huge then return w, h end
 end
 
-local function k_make_panel(r, font, image_test)
+local function k_make_panel(r, font, vbox_test)
     local api = r.api
     local factory = type(read(function() return api.stationbutton end)) == "function"
         and "stationbutton" or "button"
@@ -932,10 +864,9 @@ local function k_make_panel(r, font, image_test)
     -- copied texture or a hand-drawn imitation of a native button.
     log("K button factory=" .. factory .. "; stationbutton="
         .. type(read(function() return api.stationbutton end)))
-    local background = type(read(function() return api.backgroundbox end)) == "function"
+    local background = vbox_test and "vbox" or type(read(function() return api.backgroundbox end)) == "function"
         and "backgroundbox" or type(read(function() return api.flatframe end)) == "function"
         and "flatframe" or "frame"
-    if image_test then background = "frame" end
     local capabilities = {}
     for _, name in ipairs({"backgroundbox", "flatframe", "stationframe", "canvas",
         "image", "imagergb", "imagergba", "normalizer", "gridbox"}) do
@@ -1047,40 +978,26 @@ local function k_make_panel(r, font, image_test)
         log("K panel: construction not verified; reload interface")
         return
     end
-    if image_test then
-        local resource = k_prepare_image(api, dark)
-        if not resource then discard(); return end
-        r.image_resource = resource
-        -- Include a small ordinary image label as an independent check
-        -- that the generated image renders even if FRAME ignores IMAGE.
-        local swatch = make("label", {image = resource.name, expand = "NO"})
-        local swatch_title = swatch and label("Color test:", "195 213 220")
-        local swatch_row = swatch_title and make("hbox", {expand = "HORIZONTAL", gap = gap},
-            {swatch_title, swatch})
-        if not add(swatch_row) then
-            discard()
-            log("K image swatch construction not verified; reload interface")
-            return
-        end
-        r.image_swatch = swatch.handle
-    end
     local content = make("vbox", {expand = "HORIZONTAL", gap = vertical,
         margin = margin, bgcolor = dark}, children)
-    -- The game-themed frame ignored BGCOLOR with its default border.
-    -- Test the native borderless variant without providing a texture.
-    local frame_opts = {expand = "HORIZONTAL", bgcolor = dark}
-    if background == "frame" then frame_opts.border = "NO" end
-    if r.image_resource then frame_opts.image = r.image_resource.name end
-    local framed = content and make(background, frame_opts, {content})
+    -- Isolate the plain vbox from the themed frame. Only the
+    -- inner content gets the dark background; the spacer stays outside.
+    local framed = content
+    if not vbox_test then
+        local frame_opts = {expand = "HORIZONTAL", bgcolor = dark}
+        if background == "frame" then frame_opts.border = "NO" end
+        framed = content and make(background, frame_opts, {content})
+    end
     local spacer = framed and label(" ", "195 213 220")
     local root = spacer and make("vbox", {expand = "HORIZONTAL", gap = 0, margin = "0x0"},
         {spacer, framed})
     if not root then
         discard()
-        log("K panel: framed container construction not verified; reload interface")
+        log("K panel: container construction not verified; reload interface")
         return
     end
     r.tree, r.probe_frame, r.probe_content = root, framed.handle, content.handle
+    r.vbox_test = vbox_test
     r.probe_header = children[1].handle
     r.probe_rows = {children[3], children[4], children[7]}
     r.probe_button = children[3].children[1].handle
@@ -1141,7 +1058,7 @@ local function k_align_grid(r)
     return k_attached(r)
 end
 
-local function k_add(panel_test, image_test)
+local function k_add(panel_test, vbox_test)
     if k_owned then log("K: test label already tracked; remove or reload interface first"); return end
     local api = visual_api()
     local r = api and k_layout(api)
@@ -1159,7 +1076,7 @@ local function k_add(panel_test, image_test)
         .. " raster=" .. layout_value(read(function() return r.heading.rastersize end)))
     local w
     if panel_test then
-        w = k_make_panel(r, font, image_test)
+        w = k_make_panel(r, font, vbox_test)
         if not w then return end
     else
         w = read(function()
@@ -1178,10 +1095,7 @@ local function k_add(panel_test, image_test)
         else
             local ok, current_parent = pcall(api.GetParent, w)
             if ok and current_parent == nil and k_same(r) and at(r.column, 3) == nil
-                and k_members(r) and call(api.Destroy, w) then
-                    k_owned = nil
-                    if r.image_resource then k_release_image(r.image_resource) end
-                end
+                and k_members(r) and call(api.Destroy, w) then k_owned = nil end
         end
         log("K append not verified; reload interface if a test row remains")
         return
@@ -1219,23 +1133,22 @@ local function k_add(panel_test, image_test)
                 .. " sizes=" .. layout_value(read(function() return row.children[1].handle.rastersize end))
                 .. "," .. layout_value(read(function() return row.children[2].handle.rastersize end)))
         end
-        log("K frame bg=" .. layout_value(read(function() return r.probe_frame.bgcolor end))
-            .. " content bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
-            .. " border=" .. layout_value(read(function() return r.probe_frame.border end))
-            .. " margin=" .. layout_value(read(function() return r.probe_content.margin end)))
-        local style = {}
-        for _, key in ipairs({"image", "bgimage", "background", "border", "uv", "centeruv"}) do
-            style[#style+1] = key .. "=" .. shape(read(function() return r.probe_frame[key] end))
-        end
-        log("K frame style: " .. table.concat(style, " "))
-        if r.image_resource then
-            local name = r.image_resource.name
-            local function matches(w)
-                local value = read(function() return w.image end)
-                return value == name or value == r.image_resource.handle
+        if r.vbox_test then
+            log("K plain vbox bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
+                .. " margin=" .. layout_value(read(function() return r.probe_content.margin end))
+                .. " gap=" .. layout_value(read(function() return r.probe_content.gap end))
+                .. " raster=" .. layout_value(read(function() return r.probe_content.rastersize end))
+                .. "; no frame or image")
+        else
+            log("K frame bg=" .. layout_value(read(function() return r.probe_frame.bgcolor end))
+                .. " content bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
+                .. " border=" .. layout_value(read(function() return r.probe_frame.border end))
+                .. " margin=" .. layout_value(read(function() return r.probe_content.margin end)))
+            local style = {}
+            for _, key in ipairs({"image", "bgimage", "background", "border", "uv", "centeruv"}) do
+                style[#style+1] = key .. "=" .. shape(read(function() return r.probe_frame[key] end))
             end
-            log("K image readback: frame=" .. (matches(r.probe_frame) and "MATCH" or "NO")
-                .. " swatch=" .. (matches(r.image_swatch) and "MATCH" or "NO"))
+            log("K frame style: " .. table.concat(style, " "))
         end
     end
     local seconds = panel_test and 30 or 20
@@ -1261,7 +1174,7 @@ if type(register) == "function" then
     function lifecycle:UNLOAD_INTERFACE()
         k_unloading = true
         cancel_k()
-        k_owned, k_image_resource = nil, nil
+        k_owned = nil
     end
     pcall(register, lifecycle, "UNLOAD_INTERFACE")
 end
@@ -1278,7 +1191,7 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "kafter" then fn = k_after
     elseif action == "kadd" then fn = function() k_visual_after(k_add) end
     elseif action == "kpanel" then fn = function() k_visual_after(function() k_add(true) end) end
-    elseif action == "kimage" then fn = function() k_visual_after(function() k_add(true, true) end) end
+    elseif action == "kvbox" then fn = function() k_visual_after(function() k_add(true, true) end) end
     elseif action == "kremove" then fn = function() k_visual_after(k_remove) end
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
@@ -1286,10 +1199,10 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kimage|kremove|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kvbox|kremove|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v20 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kimage|kremove|remove|status|hide|show|typography]")
+log("visual probe v21 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kvbox|kremove|remove|status|hide|show|typography]")
