@@ -742,3 +742,34 @@ target can be safely edited in all situations. Mock tests cover
 a different flight target, tag validation, color escapes, missing
 radar presence, changing title, an NPC, and event arguments.
 No production code or server requests were made.
+
+## K v25 live identity result and first client integration
+
+The user's live chat capture confirmed the exact Information for
+title prefix, no color escapes, a guild prefix, and a non-NPC.
+The displayed name/ID round-trip and radar checks both reported
+MATCH; the selected flight target happened to be the SAME player.
+No checked native menu identity fields were exposed.
+CHARINFOMENU_TOGGLE registration succeeded and one sample with
+one string argument of length 19 was recorded. It did not match
+the character name or ID; the event is an open/refresh lead rather
+than a verified character identity source.
+
+The current client exposes iup.text, iup.list, iup.dialog,
+iup.stationbutton and msgdlgtemplate1a. The more specific
+stationtext, stationedit, stationlist, dropdown and stationdropdown
+names were nil. These are candidates for the planned amount/unit
+chooser, not proof of its rendering or callback behavior.
+
+The first client implementation is commit
+[5d83dfc](https://github.com/haxmeister/VO-Skynet-Client/commit/5d83dfc40063e71050e0f3fca001a5f08b520225).
+It uses the verified native styled wrapper for read-only cached
+base standing and warranty in the K window, with a local timer
+while the window is open. It requires confirmed radar identity
+and the current login's ready cache and setting. This stage makes
+no server requests and adds no editing controls. Client mocks
+cover different flight and displayed targets, scope invalidation,
+countdown, close/reopen, layout changes, mapping failure and
+native teardown. The production integration itself still needs
+a live open/close/reopen test, and identity outside radar remains
+unverified. The server and its permissions are unchanged.
