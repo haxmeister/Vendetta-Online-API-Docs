@@ -120,6 +120,10 @@ local function visual_environment()
             attrs[w].expand, attrs[w].fgcolor, attrs[w].font = opts.expand, opts.fgcolor, opts.font
             return w
         end,
+        vbox = function(opts)
+            changed("vbox")
+            return widget("vbox", nil, (table.unpack or unpack)(opts))
+        end,
         Append = function(parent, child)
             changed("append")
             local p, c = native(parent), native(child)
@@ -142,7 +146,11 @@ local function visual_environment()
             changed("destroy")
             local c = native(w)
             assert(not c.parent, "must detach before destroying")
-            c.destroyed = true
+            local function destroy_tree(data)
+                for _, child in ipairs(data) do destroy_tree(native(child)) end
+                data.destroyed = true
+            end
+            destroy_tree(c)
         end,
     }
     local env = {
@@ -349,6 +357,102 @@ for _, variant in ipairs({{"brand", "◈ SKYNET"}, {"plain", "SKYNET"}}) do
     check_rows(panel, rows)
     assert(invalid_calls == 0)
 end
+
+-- One composite row: three differently colored labels, same native font.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+attrs[env.HUD.targetshiptype].font = "18.731707317073"
+install(env)
+run("layout")
+local group = assert(panel[6])
+assert(native(group).kind == "vbox")
+local expected = {{"SKYNET", "255 180 85"}, {"Standing: Ally", "116 222 134"},
+    {"Warranty: 02:34:00", "195 213 220"}}
+local children = {}
+for i, item in ipairs(expected) do
+    local w = assert(group[i])
+    children[i] = w
+    assert(w.title == item[1] and w.fgcolor == item[2])
+    assert(w.font == env.HUD.targetshiptype.font)
+    assert(native(w).parent == group)
+end
+assert(table.concat(changes,",") == "label,label,label,vbox,append,map,refresh")
+assert(not panel[7] and not group[4])
+check_rows(panel, rows)
+run("layout")
+assert(panel[6] == group and #changes == 7)
+run("hide")
+assert(group.visible == "NO")
+run("show")
+assert(group.visible == "YES")
+run("typography")
+assert(output():find("Probe row 3: font=18.731707317073", 1, true))
+run("remove")
+assert(not panel[6] and attrs[group].destroyed)
+for _, w in ipairs(children) do assert(attrs[w].destroyed) end
+check_rows(panel, rows)
+assert(invalid_calls == 0)
+
+-- Unavailable constructor: no native changes.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.iup.vbox = nil
+install(env)
+run("layout")
+assert(#changes == 0 and not panel[6])
+assert(output():find("vbox constructor unavailable", 1, true))
+
+-- A constructor that doesn't parent the labels must never be appended.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.iup.vbox = function() return widget("vbox", nil) end
+install(env)
+run("layout")
+assert(not panel[6])
+assert(output():find("Group children not verified", 1, true))
+check_rows(panel, rows)
+assert(invalid_calls == 0)
+
+-- Live VO may attach a group without exposing a new numeric index.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+local extra_group
+env.iup.Append = function(p, w)
+    assert(p == panel and native(w).parent == nil)
+    changes[#changes+1] = "append-native"
+    native(w).parent, extra_group = p, w
+    return p
+end
+env.iup.Detach = function(w)
+    assert(w == extra_group and native(w).parent == panel)
+    changes[#changes+1] = "detach-native"
+    native(w).parent, extra_group = nil, nil
+end
+install(env)
+run("layout")
+assert(extra_group and not panel[6])
+local saved_group = extra_group
+run("status")
+assert(output():find("status: attached; index=absent", 1, true))
+run("remove")
+assert(not extra_group and attrs[saved_group].destroyed)
+check_rows(panel, rows)
+assert(invalid_calls == 0)
+
+-- Mapping failure must remove the whole verified group.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.iup.Map = function(w)
+    native(w)
+    return 1
+end
+install(env)
+run("layout")
+assert(not panel[6])
+assert(output():find("Map or refresh failed", 1, true))
+assert(output():find("five native rows verified", 1, true))
+check_rows(panel, rows)
+assert(invalid_calls == 0)
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

@@ -99,6 +99,40 @@ external UI libraries, fixed font sizes, or production code changes
 are involved. The mock tests cannot verify glyph rendering on VO
 or mobile.
 
+## Ninth live test: grouped text display
+
+The diamond character did not render in the game. The plain ASCII
+SKYNET wordmark is the accepted branding. Keep the production standing
+display disabled during this experiment and reload the interface.
+
+Select a target in space and run:
+
+```text
+/targetprobe layout
+/targetprobe typography
+```
+
+The new command appends a single owned native vbox containing three
+example labels: amber SKYNET, green Standing: Ally, and pale
+Warranty: 02:34:00. These are fixed demonstration values, not data
+about the selected target. Every label uses the current target font;
+the box has no fixed dimensions. The original five native HUD rows
+are not edited.
+
+Check the appearance and send a screenshot. Then verify:
+
+```text
+/targetprobe hide
+/targetprobe show
+/targetprobe remove
+/targetprobe status
+```
+
+If the new group cannot be verified or removed, reload the interface.
+Restore the production standing preference after removing the probe.
+The mock tests verify the lifecycle but do not establish actual VO
+vbox rendering or device scaling.
+
 ## Read-only snapshot
 
 ```text

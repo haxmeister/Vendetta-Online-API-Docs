@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (eighth live test).
+-- Standalone VO target UI research probe (ninth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -238,6 +238,16 @@ end
 -- a visible appended label but then reported a missing sixth entry.
 -- Require the native GetParent relation for our freshly created
 -- handle, never merely a matching title or a numeric slot.
+local function group_members(r)
+    if not r.children then return true end
+    if not kind(r.api, r.label, "vbox") then return false end
+    for i, w in ipairs(r.children) do
+        if not kind(r.api, w, "label") or at(r.label, i) ~= w
+            or parent(r.api, w, "vbox") ~= r.label then return false end
+    end
+    return at(r.label, #r.children + 1) == nil
+end
+
 local function ownership(r)
     if not unchanged(r) then return "HUD changed", "unknown" end
     local sixth = at(r.panel, 6)
@@ -245,6 +255,7 @@ local function ownership(r)
     if indexed == "different" then return "sixth different", indexed end
     if at(r.panel, 7) ~= nil then return "seventh present", indexed end
     if parent(r.api, r.label, "vbox") ~= r.panel then return "parent mismatch", indexed end
+    if not group_members(r) then return "group children mismatch", indexed end
     return "attached", indexed
 end
 
@@ -298,7 +309,11 @@ local function typography()
     describe("HUD name", at(current.rows[1], 2))
     describe("HUD ship", at(current.rows[5], 2))
     if owned and ownership(owned) == "attached" then
-        describe("Probe label", owned.label)
+        if owned.children then
+            for i, w in ipairs(owned.children) do describe("Probe row " .. i, w) end
+        else
+            describe("Probe label", owned.label)
+        end
     else
         log("Probe label: not attached; use /targetprobe add for comparison")
     end
@@ -346,7 +361,7 @@ local function remove_row()
     log("remove: " .. report)
     -- Preserve the v3 safety rule. Do not destroy a handle unless
     -- the original five rows and the detached parent are verified.
-    if not detached or not ok or p ~= nil or not stable or sixth ~= nil then
+    if not detached or not ok or p ~= nil or not stable or sixth ~= nil or not group_members(r) then
         outcome("Remove stopped: " .. report)
         return
     end
@@ -364,7 +379,69 @@ local function remove_row()
     outcome("Test label removed; five native rows verified")
 end
 
-local function add_row(title, color)
+-- Construct one plugin-owned container off the HUD. Its three labels
+-- have example text only and use the same font as the native ship row.
+local function create_group(r, font)
+    local api = r.api
+    if type(read(function() return api.vbox end)) ~= "function" then
+        outcome("Native vbox constructor unavailable; nothing changed")
+        return
+    end
+    local children = {}
+    local function discard_detached()
+        for _, w in ipairs(children) do
+            local ok, p = pcall(api.GetParent, w)
+            if ok and p == nil then call(api.Destroy, w) end
+        end
+    end
+    local examples = {
+        {"SKYNET", "255 180 85"},
+        {"Standing: Ally", "116 222 134"},
+        {"Warranty: 02:34:00", "195 213 220"},
+    }
+    for _, item in ipairs(examples) do
+        local w = read(function()
+            return api.label({title = item[1], fgcolor = item[2],
+                font = font, expand = "HORIZONTAL"})
+        end)
+        local ok, p
+        if kind(api, w, "label") then ok, p = pcall(api.GetParent, w) end
+        if not ok or p ~= nil then
+            discard_detached()
+            outcome("Group label creation not verified; reload interface")
+            return
+        end
+        for _, existing in ipairs(children) do
+            if existing == w then
+                discard_detached()
+                outcome("Group label creation returned duplicate; reload interface")
+                return
+            end
+        end
+        children[#children + 1] = w
+    end
+    local w = read(function()
+        return api.vbox({children[1], children[2], children[3],
+            expand = "HORIZONTAL", gap = 0, margin = "0x0"})
+    end)
+    local ok, p
+    if kind(api, w, "vbox") then ok, p = pcall(api.GetParent, w) end
+    if not ok or p ~= nil then
+        discard_detached()
+        outcome("Group construction not verified; reload interface")
+        return
+    end
+    r.label, r.children = w, children
+    if not group_members(r) then
+        discard_detached()
+        outcome("Group children not verified; reload interface")
+        return
+    end
+    log("Three owned labels verified inside test group; example data only")
+    return w
+end
+
+local function add_row(title, color, group)
     if owned then log("A test label is already tracked; /targetprobe remove first"); return end
     local target = read(function() return GetTargetInfo() end)
     if type(target) ~= "string" or target == "" then log("Select a target in space first"); return end
@@ -387,11 +464,17 @@ local function add_row(title, color)
     end
     log("font reference=" .. tostring(font) .. " (" .. type(font) .. ")")
     dimensions(r, "before append")
-    local w = read(function()
-        return api.label({title = title or "Skynet: Test label", expand = "HORIZONTAL",
-            fgcolor = color or "86 221 230", font = font})
-    end)
-    if not kind(api, w, "label") then log("Test label creation could not be verified; reload interface"); return end
+    local w
+    if group then
+        w = create_group(r, font)
+        if not w then return end
+    else
+        w = read(function()
+            return api.label({title = title or "Skynet: Test label", expand = "HORIZONTAL",
+                fgcolor = color or "86 221 230", font = font})
+        end)
+        if not kind(api, w, "label") then log("Test label creation could not be verified; reload interface"); return end
+    end
     r.label, owned = w, r
     local ok, result = call(api.Append, r.panel, w)
     local state, indexed = ownership(r)
@@ -406,7 +489,7 @@ local function add_row(title, color)
             -- Only destroy a newly created handle if it is demonstrably
             -- detached and we can still recognize the original layout.
             local read_ok, p = pcall(api.GetParent, w)
-            if read_ok and p == nil and unchanged(r) and at(r.panel, 6) == nil then
+            if read_ok and p == nil and unchanged(r) and at(r.panel, 6) == nil and group_members(r) then
                 if call(api.Destroy, w) then owned = nil end
             end
             log("Append could not be verified; " .. (owned and
@@ -421,11 +504,13 @@ local function add_row(title, color)
         remove_row()
         return
     end
-    local actual = read(function() return w.font end)
-    local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
-    local matched = value and math.abs(value - numeric) < 0.01
-    log("font match: native=" .. tostring(font) .. "; test=" .. font_value(w, "font")
-        .. "; " .. (matched and "MATCH" or "MISMATCH"))
+    for i, label in ipairs(r.children or {w}) do
+        local actual = read(function() return label.font end)
+        local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
+        local matched = value and math.abs(value - numeric) < 0.01
+        log("font match: native=" .. tostring(font) .. "; test=" .. font_value(label, "font")
+            .. "; " .. (matched and "MATCH" or "MISMATCH") .. (group and "; row=" .. i or ""))
+    end
     dimensions(r, "after append")
     log("Test label raster=" .. layout_value(read(function() return w.rastersize end))
         .. " visible=" .. layout_value(read(function() return w.visible end)))
@@ -438,16 +523,17 @@ RegisterUserCommand("targetprobe", function(_, args)
     if action == "add" then fn = add_row
     elseif action == "brand" then fn = function() add_row("◈ SKYNET", "255 180 85") end
     elseif action == "plain" then fn = function() add_row("SKYNET", "255 180 85") end
+    elseif action == "layout" then fn = function() add_row(nil, nil, true) end
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
     elseif action == "typography" then fn = typography
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v8 loaded; /targetprobe [snapshot|add|brand|plain|remove|status|hide|show|typography]")
+log("visual probe v9 loaded; /targetprobe [snapshot|add|brand|plain|layout|remove|status|hide|show|typography]")

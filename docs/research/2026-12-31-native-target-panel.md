@@ -281,3 +281,21 @@ Glyph availability, actual amber rendering, and mobile layout remain
 to be checked in the live game. Mock tests verify the supplied text,
 color and inherited font, not rendering. The production client and
 server are unchanged by this branding experiment.
+
+## Native target branding: grouped text probe v9
+
+The user reports that the Unicode diamond did not render. The plain
+amber ASCII wordmark is accepted. This establishes a limitation of
+the tested glyph, not the game client's complete character encoding.
+
+V9 tests a single plugin-owned vbox enclosing three native labels:
+amber SKYNET, green Standing: Ally, and pale Warranty: 02:34:00.
+The values are static examples only. Each label inherits the actual
+native target font. No texture, fixed dimensions, production cache,
+or changes to native rows are involved. The group is attached and
+removed as one unit after verifying its children and native parent.
+
+The mock covers the grouped label properties, original row integrity,
+missing constructor, invalid child relations, map failure, visibility,
+and both indexed and native-only attachment. Acceptance in the
+actual game still requires checking rendering and group removal.
