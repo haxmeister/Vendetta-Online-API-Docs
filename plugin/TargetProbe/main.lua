@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (sixteenth live test).
+-- Standalone VO target UI research probe (seventeenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -854,16 +854,25 @@ local function k_make_panel(r, font)
     -- copied texture or a hand-drawn imitation of a native button.
     log("K button factory=" .. factory .. "; stationbutton="
         .. type(read(function() return api.stationbutton end)))
-    for _, name in ipairs({factory, "hbox", "vbox"}) do
+    for _, name in ipairs({factory, "hbox", "vbox", "frame"}) do
         if type(read(function() return api[name] end)) ~= "function" then
             log("K panel: native " .. name .. " constructor unavailable; nothing changed")
             return
         end
     end
     local button_font = k_font(r.native_button)
-    local gap = read(function() return r.buttons1.gap end)
-    if (type(gap) ~= "number" and type(gap) ~= "string") or not tonumber(gap)
-        or tonumber(gap) < 0 or tonumber(gap) >= math.huge then gap = nil end
+    -- Derive spacing from the current native button gap or mapped
+    -- heading height. Never impose a fixed physical button size.
+    local native_gap = read(function() return r.buttons1.gap end)
+    local gap = (type(native_gap) == "number" or type(native_gap) == "string") and tonumber(native_gap)
+    if not gap or not (gap > 0 and gap < math.huge) then gap = nil end
+    local raster = read(function() return r.heading.rastersize end)
+    local height = type(raster) == "string" and tonumber(raster:match("^%s*%d+%s*[xX]%s*(%d+)%s*$"))
+    if not gap and height and height > 0 then gap = math.max(1, math.floor(height/3 + 0.5)) end
+    local padding = gap and math.ceil(gap * 1.5)
+    local vertical = gap and math.max(1, math.floor(gap/2 + 0.5))
+    local margin = padding and tostring(padding) .. "x" .. tostring(padding)
+    local dark = "35 43 52"
     local roots, created = {}, {}
     local function discard()
         -- Only destroy disjoint, verified detached subtrees. If a
@@ -896,7 +905,7 @@ local function k_make_panel(r, font)
             font = font, expand = "HORIZONTAL"})
     end
     local function button(title)
-        return make("button", {title = title, font = button_font, expand = "NO",
+        return make("button", {title = title, font = button_font, expand = "HORIZONTAL",
             action = function()
                 log("K test button clicked: " .. title .. " (no game or server action)")
                 return read(function() return api.DEFAULT end)
@@ -906,13 +915,10 @@ local function k_make_panel(r, font)
         local left = button(a)
         local right = left and button(b)
         if not right then return end
-        local children = {left, right}
-        if type(read(function() return api.fill end)) == "function" then
-            local fill = make("fill", {})
-            if not fill then return end
-            children[3] = fill
-        end
-        return make("hbox", {expand = "HORIZONTAL", gap = gap}, children)
+        -- Two equal cells, no natural-width fillers. Every row expands
+        -- to the same content width; the native layout owns sizing.
+        return make("hbox", {expand = "HORIZONTAL", gap = gap,
+            homogeneous = "YES", normalizesize = "HORIZONTAL"}, {left, right})
     end
     local children = {}
     local function add(node)
@@ -920,8 +926,7 @@ local function k_make_panel(r, font)
         children[#children+1] = node
         return true
     end
-    if not add(label(" ", "195 213 220"))
-        or not add(label("SKYNET - test", "255 180 85"))
+    if not add(label("SKYNET - test", "255 180 85"))
         or not add(label("Standing: Ally", "116 222 134"))
         or not add(pair("Ally", "Neutral"))
         or not add(pair("KOS", "Clear"))
@@ -932,14 +937,21 @@ local function k_make_panel(r, font)
         log("K panel: construction not verified; reload interface")
         return
     end
-    local root = make("vbox", {expand = "HORIZONTAL", gap = 0, margin = "0x0"}, children)
+    local content = make("vbox", {expand = "HORIZONTAL", gap = vertical,
+        margin = margin, bgcolor = dark}, children)
+    local framed = content and make("frame", {expand = "HORIZONTAL", bgcolor = dark}, {content})
+    local spacer = framed and label(" ", "195 213 220")
+    local root = spacer and make("vbox", {expand = "HORIZONTAL", gap = 0, margin = "0x0"},
+        {spacer, framed})
     if not root then
         discard()
-        log("K panel: container construction not verified; reload interface")
+        log("K panel: framed container construction not verified; reload interface")
         return
     end
-    r.tree = root
-    r.probe_button = children[4].children[1].handle
+    r.tree, r.probe_frame, r.probe_content = root, framed.handle, content.handle
+    r.probe_header = children[1].handle
+    r.probe_rows = {children[3], children[4], children[7]}
+    r.probe_button = children[3].children[1].handle
     return root.handle
 end
 
@@ -992,7 +1004,7 @@ local function k_add(panel_test)
         k_remove()
         return
     end
-    local reference = panel_test and r.tree.children[2].handle or w
+    local reference = panel_test and r.probe_header or w
     local actual = read(function() return reference.font end)
     local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
     log("K test " .. (panel_test and "panel" or "label")
@@ -1007,6 +1019,15 @@ local function k_add(panel_test)
     if panel_test then
         k_button_style("native button", r.native_button)
         k_button_style("test button", r.probe_button)
+        for i, row in ipairs(r.probe_rows) do
+            log("K grid row " .. i .. " homogeneous="
+                .. layout_value(read(function() return row.handle.homogeneous end))
+                .. " sizes=" .. layout_value(read(function() return row.children[1].handle.rastersize end))
+                .. "," .. layout_value(read(function() return row.children[2].handle.rastersize end)))
+        end
+        log("K frame bg=" .. layout_value(read(function() return r.probe_frame.bgcolor end))
+            .. " content bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
+            .. " margin=" .. layout_value(read(function() return r.probe_content.margin end)))
     end
     local seconds = panel_test and 30 or 20
     if not k_schedule(seconds*1000, k_remove) then
@@ -1061,4 +1082,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v16 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")
+log("visual probe v17 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")

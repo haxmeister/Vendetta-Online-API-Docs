@@ -483,3 +483,23 @@ names, textures, or native button assets are extracted or copied.
 The mock verifies constructor selection, native fills, and cleanup;
 the factory's actual availability, matching style, and responsive
 appearance need live verification. Production remains unchanged.
+
+## K v16 live buttons and v17 framed grid
+
+The v16 screenshot showed buttons matching the game's native blue
+controls. Natural-width buttons varied by caption length, however,
+so rows did not line up. The user requested a uniform grid enclosed
+in a darker box, like the original Skynet design.
+
+V17 uses homogeneous, horizontally normalized hbox rows with two
+expanding stationbuttons, rather than natural-width buttons and
+fills. The section is enclosed in an owned native frame with a
+dark RGB background request on frame and content; the separator
+remains outside. The inner padding and spacing derive from the
+current native button gap or heading raster height, not fixed
+button dimensions. Logs report each row's button rasters and
+background/margin readback. VO may not honor all IUP layout or
+background attributes, so visual equality and the actual dark fill
+remain unverified. Mock tests verify attributes, geometry inputs,
+missing frame constructor refusal and complete owned-tree removal.
+Production remains unchanged.

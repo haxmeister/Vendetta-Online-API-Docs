@@ -122,11 +122,22 @@ local function visual_environment()
         end,
         vbox = function(opts)
             changed("vbox")
-            return widget("vbox", nil, (table.unpack or unpack)(opts))
+            local w = widget("vbox", nil, (table.unpack or unpack)(opts))
+            attrs[w].gap, attrs[w].margin, attrs[w].bgcolor = opts.gap, opts.margin, opts.bgcolor
+            return w
         end,
         hbox = function(opts)
             changed("hbox")
-            return widget("hbox", nil, (table.unpack or unpack)(opts))
+            local w = widget("hbox", nil, (table.unpack or unpack)(opts))
+            attrs[w].gap, attrs[w].homogeneous, attrs[w].normalizesize =
+                opts.gap, opts.homogeneous, opts.normalizesize
+            return w
+        end,
+        frame = function(opts)
+            changed("frame")
+            local w = widget("frame", nil, (table.unpack or unpack)(opts))
+            attrs[w].bgcolor = opts.bgcolor
+            return w
         end,
         button = function(opts)
             changed("button")
@@ -713,17 +724,21 @@ attrs[menu].visible = "YES"
 timers[1].fn()
 local panel_test = assert(column[3])
 assert(native(panel_test).kind == "vbox")
-assert(panel_test[1].title == " " and panel_test[2].title == "SKYNET - test")
-assert(panel_test[2].font == nil and panel_test[2].fgcolor == "255 180 85")
-assert(panel_test[3].title == "Standing: Ally" and panel_test[6].title == " "
-    and panel_test[7].title == "Warranty: 02:34:00")
+assert(panel_test[1].title == " " and native(panel_test[2]).kind == "frame")
+local content = panel_test[2][1]
+assert(panel_test[2].bgcolor == "35 43 52" and content.bgcolor == "35 43 52")
+assert(content[1].title == "SKYNET - test")
+assert(content.margin == "11x11", "padding derives from mock native heading height 20")
+assert(content[1].font == nil and content[1].fgcolor == "255 180 85")
+assert(content[2].title == "Standing: Ally" and content[5].title == " "
+    and content[6].title == "Warranty: 02:34:00")
 local actions = {{"Ally","Neutral"}, {"KOS","Clear"}, {"Grant...","Revoke"}}
-for j, index in ipairs({4,5,8}) do
-    local row = panel_test[index]
-    assert(native(row).kind == "hbox")
+for j, index in ipairs({3,4,7}) do
+    local row = content[index]
+    assert(native(row).kind == "hbox" and row.homogeneous == "YES" and row.normalizesize == "HORIZONTAL")
     for k, title in ipairs(actions[j]) do
         local b = row[k]
-        assert(b.title == title and b.font == "Button-Font" and b.expand == "NO"
+        assert(b.title == title and b.font == "Button-Font" and b.expand == "HORIZONTAL"
             and type(b.action) == "function")
         local n = #changes
         b.action()
@@ -733,7 +748,7 @@ end
 assert(timers[2].ms == 30000)
 assert(column[1] == heading and column[2] == factions)
 assert(controls[1][1].title == "Give Money" and controls[2][6].title == "Close")
-local descendant = panel_test[4][1]
+local descendant = content[3][1]
 timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and attrs[descendant].destroyed)
 assert(output():find("K test panel removed", 1, true) and invalid_calls == 0)
@@ -773,7 +788,7 @@ assert(output():find("K map/refresh failed", 1, true))
 assert(output():find("K test panel removed", 1, true) and invalid_calls == 0)
 
 -- Prefer the game's stationbutton constructor; it still returns a
--- native button. Optional native fills keep the buttons left aligned.
+-- native button. The uniform grid no longer uses fills.
 lines, command = {}, nil
 e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
 local factory_calls = 0
@@ -792,11 +807,36 @@ attrs[menu].visible = "YES"
 timers[1].fn()
 panel_test = assert(column[3])
 assert(factory_calls == 6 and output():find("K button factory=stationbutton", 1, true))
-assert(native(panel_test[4][3]).kind == "fill")
-assert(panel_test[4][1].expand == "NO")
+content = panel_test[2][1]
+assert(not content[3][3] and content[3].homogeneous == "YES")
+assert(content[3][1].expand == "HORIZONTAL")
+assert(output():find("K grid row 3", 1, true))
+assert(output():find("K frame bg=", 1, true))
 assert(output():find("K native button style:", 1, true))
 assert(output():find("K test button style:", 1, true))
 timers[2].fn()
+assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
+
+-- The frame must be available before creating anything; padding can
+-- instead be derived from the actual native button row gap.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+local frame_factory = e.iup.frame
+e.iup.frame = nil
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(#changes == 0 and not column[3])
+assert(output():find("frame constructor unavailable", 1, true))
+e.iup.frame = frame_factory
+attrs[controls[1]].gap = "8"
+run("kpanel")
+timers[2].fn()
+panel_test = assert(column[3])
+content = panel_test[2][1]
+assert(content.margin == "12x12" and content.gap == 4 and content[3].gap == 8)
+timers[3].fn()
 assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
 
 for _, saved in ipairs(handles) do

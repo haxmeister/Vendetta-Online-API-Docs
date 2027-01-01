@@ -193,10 +193,10 @@ dimensions or callbacks. A closed or changed layout stops removal
 without accessing the owned label. Native rendering, sizing and
 cleanup still need live verification. Production Skynet is unchanged.
 
-## Sixteenth live test: native K button styling
+## Seventeenth live test: framed K management grid
 
 The user confirmed the amber test label appears directly below the
-native faction standings. V16 refines the grouped visual prototype:
+native faction standings. V17 refines the grouped visual prototype:
 
 ```text
 /targetprobe kpanel
@@ -215,12 +215,15 @@ for thirty seconds after the section appears so it can remove itself.
 Send the screenshot and confirm the removal. The probe prefers the
 native `iup.stationbutton` constructor if
 available, otherwise uses the generic button factory and reports that
-fallback. Buttons use natural width, with a native fill at the right
-of each row if available. The example warranty section has a blank
-native-font spacer. Explicit fonts and the native button gap are copied
-when available. No fixed sizes are set. The chat output compares
-native and test button style attribute types without printing
-texture names or extracting assets.
+fallback. The controls occupy two equal expanding cells per row
+using native hbox homogeneous and normalizesize attributes. They are
+inside a new dark native frame, separated from the faction list by
+a native-font spacer. Padding and row spacing derive from the current
+native button gap or heading raster height. Explicit native fonts
+are copied when available. No fixed button sizes are set. The chat
+output reports each pair's raster sizes, frame background readback
+and compares native and test button styles without extracting assets.
+The actual geometry and dark-background rendering need live testing.
 
 This is a design experiment only. It checks the new group and all
 children before appending or destroying it. Missing constructors,
