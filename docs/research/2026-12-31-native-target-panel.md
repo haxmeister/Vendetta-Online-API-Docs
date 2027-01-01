@@ -179,3 +179,17 @@ still require verified ownership and a verified detached parent.
 The mock suite now includes a native Append/Detach that does not update
 the numeric list and a no-op Append that returns the parent without
 attaching anything. Both cases pass. V5 has not been tested in VO yet.
+
+## Visual probe v5: live result
+
+The user reported that all the v5 commands worked in the game: add,
+status, hide, show, and remove. This verifies the manual native-label
+lifecycle using the revised ownership check. The status text, precise
+frame dimensions, and whether hiding also reclaims vertical space were
+not included in the report. The native parent relationship is sufficient
+for the successful probe; the exact behavior of numeric child indexing
+should not be assumed beyond the earlier observations.
+
+Production Skynet remains unchanged. The next step is to agree on HUD
+presentation and lifetime, then use the existing confirmed-player target
+resolution and complete alliance standings cache to drive the native row.
