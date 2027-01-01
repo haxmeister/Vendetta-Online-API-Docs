@@ -311,3 +311,20 @@ lifecycle checks now account for all four children.
 
 Actual spacing, including whether VO preserves the whitespace
 label's natural height, and group removal still need live verification.
+
+## Branded production display
+
+The user approved the v10 appearance in the live client, including the
+native-font blank separator. The client implementation is now on
+`feature/core-foundation`, commit `6ea25c94600b64d8c5322c0680c149ccc214cad0`.
+It uses the verified four-label native vbox construction, with real
+local cache data instead of static examples. The effective standing
+is shown with its existing color; protection overrides the base
+standing, and the warranty countdown row is visible only during an
+active warranty. The entire group is hidden and private text cleared
+when the target or cache is no longer valid. The chat fallback and
+one-second local countdown are unchanged.
+
+All five local client test suites pass. The updated production group,
+live warranty transitions, removal, and mobile rendering still need
+verification in VO. No server changes were required.
