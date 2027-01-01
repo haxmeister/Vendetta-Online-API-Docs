@@ -248,3 +248,18 @@ it reports whether the font readback matches the reference.
 The mock tests cover numeric and numeric-string font values,
 missing reference refusal, and the earlier lifecycle checks. The
 live matched-font result is not yet known.
+
+## Visual probe v7: live matched-font result
+
+The supplied game chat screenshot showed that the native ship font was
+returned as the string `15.542857142857`. The new label reported a
+successful font match with exactly the same value. Both native target
+name and ship labels had a 15-pixel raster height, and the test label
+now had the same 15-pixel height (248x15 raster). The frame grew from
+256x88 to 256x104; the five original rows remained verified. Native
+parent ownership was confirmed while the numeric sixth index was absent.
+
+This verifies copying the native font value and matching the row height
+for this display setting. The matched-font probe has not yet been
+captured at the second display setting, so exact behavior across all
+resolutions is not established. Production Skynet remains unchanged.
