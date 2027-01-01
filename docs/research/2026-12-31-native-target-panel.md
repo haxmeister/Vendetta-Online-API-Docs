@@ -773,3 +773,34 @@ countdown, close/reopen, layout changes, mapping failure and
 native teardown. The production integration itself still needs
 a live open/close/reopen test, and identity outside radar remains
 unverified. The server and its permissions are unchanged.
+
+## Native editor implementation after successful read-only test
+
+The user reported that the read-only production K panel works.
+The next client commit
+[9dba03a](https://github.com/haxmeister/VO-Skynet-Client/commit/9dba03a826b535d3e0a3306581090d07851b285a)
+uses the verified stationbutton factory and measured button grid
+for actual standing and warranty actions.
+
+The editor learns standing_write and warranty_write from
+alliance.status once per valid alliance access scope, invalidates
+that snapshot when cache access changes, and leaves the server
+as the final authority. Every button re-resolves the character
+shown in the verified dialog; no action uses the flight target
+as a substitute. Values update only through server-confirmed
+standing events. No server code changes were necessary.
+
+Grant... expands a native text input and unit dropdown within
+the owned panel instead of creating an unverified modal dialog.
+The chooser binds its confirmation to the exact displayed player
+and alliance; positive integer seconds, minutes, hours and days
+are converted within the existing per-grant limit. Cancel sends
+nothing and no grant is retried automatically. A failed optional
+widget constructor leaves available read-only/primary controls
+rather than attaching an incomplete chooser.
+
+All six client mock suites pass, including permission scope,
+native grid geometry, duration bounds, cache-confirmed results,
+target changes during confirmation, missing chooser constructors,
+and stale callbacks after teardown. The actual native input
+rendering and edit behavior still need a live game test.
