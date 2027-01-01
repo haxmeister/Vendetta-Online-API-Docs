@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (sixth live test).
+-- Standalone VO target UI research probe (seventh live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -375,10 +375,21 @@ local function add_row()
         log("Expected unmodified five-row flight HUD not found; nothing changed")
         return
     end
+    -- Live typography showed a numeric HUD font value that changed
+    -- with screen settings. Copy its actual value/type at creation;
+    -- do not copy a computed raster size or change a native label.
+    local reference = at(r.rows[5], 2)
+    local font = read(function() return reference.font end)
+    local numeric = (type(font) == "number" or type(font) == "string") and tonumber(font)
+    if not numeric or numeric <= 0 or numeric >= math.huge or numeric ~= numeric then
+        outcome("Native ship label has no verified numeric font; nothing changed")
+        return
+    end
+    log("font reference=" .. tostring(font) .. " (" .. type(font) .. ")")
     dimensions(r, "before append")
     local w = read(function()
         return api.label({title = "Skynet: Test label", expand = "HORIZONTAL",
-            fgcolor = "86 221 230"})
+            fgcolor = "86 221 230", font = font})
     end)
     if not kind(api, w, "label") then log("Test label creation could not be verified; reload interface"); return end
     r.label, owned = w, r
@@ -410,6 +421,11 @@ local function add_row()
         remove_row()
         return
     end
+    local actual = read(function() return w.font end)
+    local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
+    local matched = value and math.abs(value - numeric) < 0.01
+    log("font match: native=" .. tostring(font) .. "; test=" .. font_value(w, "font")
+        .. "; " .. (matched and "MATCH" or "MISMATCH"))
     dimensions(r, "after append")
     log("Test label raster=" .. layout_value(read(function() return w.rastersize end))
         .. " visible=" .. layout_value(read(function() return w.visible end)))
@@ -432,4 +448,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v6 loaded; /targetprobe [snapshot|add|remove|status|hide|show|typography]")
+log("visual probe v7 loaded; /targetprobe [snapshot|add|remove|status|hide|show|typography]")

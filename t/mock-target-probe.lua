@@ -98,6 +98,7 @@ local function visual_environment()
     local ping = widget("label", "Ping")
     local nation = widget("label", "Nation")
     local ship = widget("label", "Ship")
+    attrs[name].font, attrs[ship].font = 15.542857142857, 15.542857142857
     local rows = {
         widget("hbox", nil, widget("label", "Name:"), name),
         widget("hbox", nil, widget("label", "Health:"), widget("zbox", nil, health)),
@@ -116,7 +117,7 @@ local function visual_environment()
         label = function(opts)
             changed("label")
             local w = widget("label", opts.title)
-            attrs[w].expand, attrs[w].fgcolor = opts.expand, opts.fgcolor
+            attrs[w].expand, attrs[w].fgcolor, attrs[w].font = opts.expand, opts.fgcolor, opts.font
             return w
         end,
         Append = function(parent, child)
@@ -171,6 +172,8 @@ run("add")
 assert(table.concat(changes, ",") == "label,append,map,refresh")
 local test_label = panel[6]
 assert(test_label and test_label.title == "Skynet: Test label")
+assert(test_label.font == env.HUD.targetshiptype.font)
+assert(output():find("MATCH", 1, true))
 assert(attrs[frame].rastersize == "256x88", "must not edit frame size")
 check_rows(panel, rows)
 run("add")
@@ -301,21 +304,31 @@ assert(invalid_calls == 0)
 lines, command = {}, nil
 env, panel, rows, frame, changes = visual_environment()
 attrs[env.HUD.targetname].font = "Native HUD font"
+attrs[env.HUD.targetshiptype].font = "18.731707317073"
 attrs[env.HUD.targetshiptype].fontsize = "10"
 install(env)
 run("add")
 test_label = panel[6]
-attrs[test_label].font = "Default label font"
+assert(test_label.font == "18.731707317073")
 local count = #changes
 run("typography")
 assert(#changes == count, "typography must not make native edit calls")
 assert(output():find("HUD name: font=Native HUD font", 1, true))
-assert(output():find("HUD ship: font=nil; face=nil; size=10", 1, true))
-assert(output():find("Probe label: font=Default label font", 1, true))
-assert(attrs[test_label].font == "Default label font")
+assert(output():find("HUD ship: font=18.731707317073; face=nil; size=10", 1, true))
+assert(output():find("Probe label: font=18.731707317073", 1, true))
+assert(attrs[test_label].font == "18.731707317073")
 check_rows(panel, rows)
 run("remove")
 assert(invalid_calls == 0)
+
+-- Do not invent a font if the native reference is inaccessible.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+attrs[env.HUD.targetshiptype].font = nil
+install(env)
+run("add")
+assert(#changes == 0 and panel[6] == nil)
+assert(output():find("no verified numeric font", 1, true))
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

@@ -51,23 +51,27 @@ Hide/show changes only the test label's visibility. No native row,
 frame size, callback or Skynet data is changed. If structural removal
 cannot be verified, reload the game interface rather than force it.
 
-## Sixth live test: compare font and HUD scale
+## Seventh live test: match the native font
 
-With the owned test label attached, run:
+The native label font changed across two display settings, while
+the previous test label used an unspecified default. V7 copies the
+native ship label's current font value when constructing the new
+test label. It does not copy its raster size.
+
+Select a target and run:
 
 ```text
+/targetprobe add
 /targetprobe typography
 ```
 
-Capture the printed font and size attributes at the current game
-resolution. Remove the test label before changing screen settings.
-Then select a target, add the test label again, and repeat at a smaller
-resolution (or a different HUD scale). If the game rebuilds the HUD,
-reload the interface before adding the probe again.
+Look for the "font match" line and check the test label against the
+native rows visually. Repeat after changing resolution or HUD scale
+if convenient. Remove the test label before changing settings; add
+it again after the interface reloads.
 
-Compare the native name and ship rows with the test label. This
-command only reads the attributes; it does not change the resolution,
-font, HUD scale or widget sizes.
+The typography command only reads attributes. Add sets the font of
+the owned test label, never of the native labels.
 
 ## Read-only snapshot
 

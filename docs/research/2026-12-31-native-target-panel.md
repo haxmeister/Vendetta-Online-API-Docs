@@ -214,3 +214,37 @@ The mock test verifies the command performs no native mutations.
 The results from the actual game at different screen settings are
 not yet known.
 
+
+## Visual probe v6: live typography result
+
+Two game chat captures showed the following values. The second capture
+followed an interface reload. The exact resolutions were not supplied.
+
+| Attribute | First display setting | Second display setting |
+| --- | --- | --- |
+| Native target name and ship font | 15.542857142857 | 18.731707317073 |
+| Native name label raster | 210x15 | 368x18 |
+| Native ship label raster | 220x15 | 380x18 |
+| Test label font | nil | nil |
+| Test label raster | 248x20 | 412x27 |
+| Frame before append | 256x88 | 420x98 |
+| Frame after append | 256x108 | 420x125 |
+
+The native name and ship labels expose the same changing font value.
+Our label has no explicit font value, and its raster height differs
+from the native rows in both captures. The frame grows to fit exactly
+the new row in each capture. This verifies adaptive layout, but not
+an exact match of the default test label's typography.
+
+## Visual probe v7: match the current native font
+
+V7 reads the verified native ship label's font value (including its
+actual Lua type) and passes it to the plugin-owned label constructor.
+It does not set the font, raster size or any other attribute of the
+native labels. It refuses to create a row if the reference is missing
+or is not a positive finite numeric value. After mapping the new label,
+it reports whether the font readback matches the reference.
+
+The mock tests cover numeric and numeric-string font values,
+missing reference refusal, and the earlier lifecycle checks. The
+live matched-font result is not yet known.
