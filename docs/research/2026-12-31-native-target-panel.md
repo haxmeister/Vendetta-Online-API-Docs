@@ -549,3 +549,36 @@ native image/handle APIs for future color-background research.
 It does not create or load any texture. Mock tests pass; the
 borderless frame appearance and dark fill require a live capture.
 No production Skynet changes were made.
+
+## K v19 live result and v20 generated image test
+
+The v19 chat confirmed border=NO (a two-byte border attribute),
+frame and content bgcolor=24 32 40, margin=8x8, and six equal
+165x28 buttons. The game continued drawing its themed frame.
+The client exposed image, canvas, SetHandle, GetHandle and
+LoadImage; imagergb, imagergba, SetAttributeHandle, and
+GetAttributeHandle were unavailable. The timed removal correctly
+refused after the K window closed or its verified layout changed.
+
+V20 introduces the separate kimage command. It generates an
+original uniform 16x16 indexed image in Lua and registers it
+under a probe-specific name after confirming that name is unused.
+The owned frame requests that name as IMAGE, while an independent
+image label displays the same generated color as a small swatch.
+This separates image-constructor/label support from possible VO
+frame-specific drawing behavior. Neither game textures nor external
+images are loaded or copied. The normal kpanel path is unchanged.
+
+IUP's older Lua image constructor accepts an array of pixel rows
+and a palette of RGB strings; named handles associate an image
+with a string identifier. These are research leads, not proof
+that VO's themed frame honors IMAGE.
+
+The image name is unregistered only after verified destruction of
+the owned UI; the exact handle and successful name removal must
+be confirmed before destroying the image. If the layout closes,
+changes, or unregister fails, the probe retains uncertain resources
+until reload instead of touching stale handles. Mock tests cover
+successful registration, removal, name collision, and failed
+unregistration. Native rendering and resource lifetime are
+still unverified. Production Skynet is unchanged.

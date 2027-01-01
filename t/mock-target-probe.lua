@@ -118,6 +118,7 @@ local function visual_environment()
             changed("label")
             local w = widget("label", opts.title)
             attrs[w].expand, attrs[w].fgcolor, attrs[w].font = opts.expand, opts.fgcolor, opts.font
+            attrs[w].image = opts.image
             return w
         end,
         vbox = function(opts)
@@ -136,7 +137,7 @@ local function visual_environment()
         frame = function(opts)
             changed("frame")
             local w = widget("frame", nil, (table.unpack or unpack)(opts))
-            attrs[w].bgcolor, attrs[w].border = opts.bgcolor, opts.border
+            attrs[w].bgcolor, attrs[w].border, attrs[w].image = opts.bgcolor, opts.border, opts.image
             return w
         end,
         button = function(opts)
@@ -886,6 +887,75 @@ assert(panel_test[2].bgcolor == "24 32 40")
 assert(output():find("K background factory=backgroundbox",1,true))
 timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
+
+-- A generated indexed image is an independent resource, named only
+-- after checking for a collision. Destroy the visual tree first,
+-- unregister the exact name, then destroy the image.
+local function image_environment()
+    local e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+    local registry, created = {}, nil
+    e.iup.image = function(opts)
+        assert(#opts == 16 and #opts[1] == 16 and opts.colors[1] == "24 32 40")
+        for _, row in ipairs(opts) do for _, index in ipairs(row) do assert(index == 1) end end
+        created = widget("image", nil)
+        return created
+    end
+    e.iup.GetHandle = function(name) return registry[name] end
+    e.iup.SetHandle = function(name, w)
+        local old = registry[name]
+        if w == nil then assert(not column[3], "remove referencing panel first") end
+        registry[name] = w
+        return old
+    end
+    return e, menu, column, timers, registry, function() return created end
+end
+lines, command = {}, nil
+local ie, imenu, icolumn, itimers, registry, generated = image_environment()
+install(ie)
+run("kimage")
+attrs[imenu].visible = "YES"
+itimers[1].fn()
+local ipanel = assert(icolumn[3])
+local image = assert(generated())
+local image_name = "Skynet_TargetProbe_Dark_v20"
+assert(registry[image_name] == image)
+assert(ipanel[2].image == image_name)
+local icontent = ipanel[2][1]
+assert(icontent[8][2].image == image_name)
+assert(output():find("K image readback: frame=MATCH swatch=MATCH",1,true))
+itimers[2].fn()
+assert(not icolumn[3] and attrs[ipanel].destroyed and attrs[image].destroyed)
+assert(registry[image_name] == nil and invalid_calls == 0)
+
+-- Never overwrite a registered native name.
+lines, command = {}, nil
+ie, imenu, icolumn, itimers, registry, generated = image_environment()
+registry[image_name] = widget("image", nil)
+local other = registry[image_name]
+install(ie)
+run("kimage")
+attrs[imenu].visible = "YES"
+itimers[1].fn()
+assert(not icolumn[3] and generated() == nil)
+assert(registry[image_name] == other and not attrs[other].destroyed)
+
+-- Failed unregistration must not destroy an image still registered.
+lines, command = {}, nil
+ie, imenu, icolumn, itimers, registry, generated = image_environment()
+local setter = ie.iup.SetHandle
+ie.iup.SetHandle = function(name, w)
+    if w == nil then return false end
+    return setter(name, w)
+end
+install(ie)
+run("kimage")
+attrs[imenu].visible = "YES"
+itimers[1].fn()
+image = assert(generated())
+itimers[2].fn()
+assert(not icolumn[3] and registry[image_name] == image and not attrs[image].destroyed)
+assert(output():find("unregistration not verified",1,true))
+assert(invalid_calls == 0)
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

@@ -238,6 +238,39 @@ unfamiliar structure, or failed ownership checks stop the experiment.
 Actual native button styling, layout on smaller displays, callbacks,
 and cleanup need live verification. Production Skynet is unchanged.
 
+## Twentieth live test: generated solid-color image
+
+The v19 run confirmed the frame accepted border=NO and the dark
+RGB attributes, but the game still drew its themed frame. The
+client exposes image, SetHandle, and GetHandle.
+
+With K closed, run:
+
+```text
+/targetprobe kimage
+```
+
+Open K immediately and leave it open for at least six seconds.
+This repeats the aligned test panel using an original, generated
+16x16 solid-color image as the owned frame's IMAGE attribute.
+A small color swatch below the controls independently tests whether
+the ordinary image label draws that image. The image is generated
+in Lua; no external file, native asset, or library is used.
+
+Capture the panel and the chat lines beginning with K generated
+and K image readback. Leave K open for thirty seconds after it
+appears and check that the test panel removes itself. The probe
+releases the named image only after verified removal of the owned
+panel. If the window closes or verification fails, reload the
+interface rather than forcing destruction of an uncertain handle.
+The normal kpanel command is unchanged.
+
+The legacy indexed image constructor and named handle API are
+documented by IUP, but this version's native image creation,
+drawing, frame support, and cleanup must be tested in VO itself.
+The local mock covers registration, a name collision, and failed
+unregistration. No production Skynet code is changed.
+
 ## Read-only snapshot
 
 ```text
