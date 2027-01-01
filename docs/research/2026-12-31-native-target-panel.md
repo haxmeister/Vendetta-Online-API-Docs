@@ -442,3 +442,24 @@ test label; no fixed dimensions or sizes are introduced. Mock tests
 cover explicit numeric, named and inherited/default fonts. Actual
 type, font rendering, placement and automatic removal remain to be
 verified in game. Production Skynet is unchanged.
+
+## K v14 live appearance and v15 management prototype
+
+The user supplied a screenshot and confirmed the test label worked.
+It appeared immediately below the Local Faction row, in the intended
+right-hand column, with amber text and no visible disruption to
+statistics, accomplishments or the native interaction controls.
+This verifies visual attachment using default/inherited typography;
+the screenshot alone does not establish the cleanup result.
+
+V15 tests a plugin-owned native vbox with a blank separator, amber
+SKYNET - test heading, static standing and warranty labels, and
+native button pairs: Ally/Neutral, KOS/Clear, Grant.../Revoke.
+Buttons only report test clicks and have no game or server effects.
+The section copies available explicit native fonts and button gap
+without fixed dimensions, verifies the entire new tree, and attempts
+removal thirty seconds after attachment. Native button construction,
+appearance, click dispatch, scaling and group removal remain to be
+verified live. The mock tests exercise all six click callbacks, the
+owned group, missing/failed constructors and mapping rollback.
+No production Skynet changes are made.

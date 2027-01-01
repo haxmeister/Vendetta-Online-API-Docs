@@ -193,6 +193,35 @@ dimensions or callbacks. A closed or changed layout stops removal
 without accessing the owned label. Native rendering, sizing and
 cleanup still need live verification. Production Skynet is unchanged.
 
+## Fifteenth live test: temporary K management section
+
+The user confirmed the amber test label appears directly below the
+native faction standings. V15 introduces a grouped visual prototype:
+
+```text
+/targetprobe kpanel
+```
+
+With K closed and a target selected, run that command, immediately
+open K and keep it open. After six seconds, the right column should
+show the spacer, amber SKYNET - test heading, example standing and
+warranty, and two-button rows. The buttons are Ally, Neutral, KOS,
+Clear, Grant..., and Revoke. They only print test-click messages;
+they do not change data, call server APIs, or interact with the
+selected target. The text values are examples, not player data.
+
+Take a screenshot, click one or two test buttons, and leave K open
+for thirty seconds after the section appears so it can remove itself.
+Send the screenshot and confirm the removal. The probe copies explicit
+native label and button fonts and the native button gap when available,
+otherwise uses defaults. No fixed sizes are set.
+
+This is a design experiment only. It checks the new group and all
+children before appending or destroying it. Missing constructors,
+unfamiliar structure, or failed ownership checks stop the experiment.
+Actual native button styling, layout on smaller displays, callbacks,
+and cleanup need live verification. Production Skynet is unchanged.
+
 ## Read-only snapshot
 
 ```text

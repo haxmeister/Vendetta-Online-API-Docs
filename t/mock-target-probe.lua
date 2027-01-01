@@ -124,6 +124,16 @@ local function visual_environment()
             changed("vbox")
             return widget("vbox", nil, (table.unpack or unpack)(opts))
         end,
+        hbox = function(opts)
+            changed("hbox")
+            return widget("hbox", nil, (table.unpack or unpack)(opts))
+        end,
+        button = function(opts)
+            changed("button")
+            local w = widget("button", opts.title)
+            attrs[w].font, attrs[w].action, attrs[w].expand = opts.font, opts.action, opts.expand
+            return w
+        end,
         Append = function(parent, child)
             changed("append")
             local p, c = native(parent), native(child)
@@ -690,6 +700,75 @@ for _, variant in ipairs({{false, false}, {"Play-Bold", true}, {0, false}}) do
     timers[2].fn()
     assert(not column[3] and attrs[label].destroyed and invalid_calls == 0)
 end
+
+-- Full K panel: default native fonts, two-button rows, pure test
+-- callbacks, whole owned tree teardown and native controls untouched.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+attrs[heading].font = nil
+attrs[controls[1][1]].font = "Button-Font"
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+local panel_test = assert(column[3])
+assert(native(panel_test).kind == "vbox")
+assert(panel_test[1].title == " " and panel_test[2].title == "SKYNET - test")
+assert(panel_test[2].font == nil and panel_test[2].fgcolor == "255 180 85")
+assert(panel_test[3].title == "Standing: Ally" and panel_test[6].title == "Warranty: 02:34:00")
+local actions = {{"Ally","Neutral"}, {"KOS","Clear"}, {"Grant...","Revoke"}}
+for j, index in ipairs({4,5,7}) do
+    local row = panel_test[index]
+    assert(native(row).kind == "hbox")
+    for k, title in ipairs(actions[j]) do
+        local b = row[k]
+        assert(b.title == title and b.font == "Button-Font" and type(b.action) == "function")
+        local n = #changes
+        b.action()
+        assert(#changes == n and output():find("K test button clicked: " .. title, 1, true))
+    end
+end
+assert(timers[2].ms == 30000)
+assert(column[1] == heading and column[2] == factions)
+assert(controls[1][1].title == "Give Money" and controls[2][6].title == "Close")
+local descendant = panel_test[4][1]
+timers[2].fn()
+assert(not column[3] and attrs[panel_test].destroyed and attrs[descendant].destroyed)
+assert(output():find("K test panel removed", 1, true) and invalid_calls == 0)
+
+-- Missing button constructor must not create anything.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.button = nil
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(#changes == 0 and not column[3])
+assert(output():find("button constructor unavailable", 1, true))
+
+-- A failed constructor must never append an incomplete group.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.hbox = function(opts) return nil end
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(not column[3] and output():find("construction not verified", 1, true))
+assert(invalid_calls == 0)
+
+-- Group mapping failure must roll back the verified whole tree.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.Map = function(w) native(w); return 1 end
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(not column[3] and column[1] == heading and column[2] == factions)
+assert(output():find("K map/refresh failed", 1, true))
+assert(output():find("K test panel removed", 1, true) and invalid_calls == 0)
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

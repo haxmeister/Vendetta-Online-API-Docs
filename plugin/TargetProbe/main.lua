@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (fourteenth live test).
+-- Standalone VO target UI research probe (fifteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -756,7 +756,7 @@ local function k_layout(api)
     if read(function() return buttons1[1].title end) ~= "Give Money"
         or read(function() return buttons2[6].title end) ~= "Close" then return end
     return {api = api, menu = menu, column = column, heading = heading,
-        factions = factions, anchors = anchors}
+        factions = factions, buttons1 = buttons1, native_button = buttons1[1], anchors = anchors}
 end
 
 local function k_same(r)
@@ -769,11 +769,30 @@ local function k_same(r)
     return true
 end
 
+-- A grouped visual probe owns an entire new tree. Check every
+-- constructor child and native parent, not merely the top-level handle.
+local function k_tree_valid(api, node)
+    if not node or not kind(api, node.handle, node.kind) then return false end
+    if node.children then
+        for i, sub in ipairs(node.children) do
+            if at(node.handle, i) ~= sub.handle
+                or read(function() return api.GetParent(sub.handle) end) ~= node.handle
+                or not k_tree_valid(api, sub) then return false end
+        end
+        if at(node.handle, #node.children+1) ~= nil then return false end
+    end
+    return true
+end
+
+local function k_members(r)
+    return not r.tree or (r.tree.handle == r.label and k_tree_valid(r.api, r.tree))
+end
+
 local function k_attached(r)
     if not k_same(r) then return false end
     local third = at(r.column, 3)
     return (third == nil or third == r.label) and at(r.column, 4) == nil
-        and parent(r.api, r.label, "vbox") == r.column
+        and parent(r.api, r.label, "vbox") == r.column and k_members(r)
 end
 
 local function k_remove()
@@ -787,7 +806,8 @@ local function k_remove()
     local api = r.api
     local detached = call(api.Detach, r.label)
     local ok, p = pcall(api.GetParent, r.label)
-    if not detached or not ok or p ~= nil or not k_same(r) or at(r.column, 3) ~= nil then
+    if not detached or not ok or p ~= nil or not k_same(r) or at(r.column, 3) ~= nil
+        or not k_members(r) then
         log("K remove stopped: detachment not verified; reload interface")
         return
     end
@@ -797,10 +817,103 @@ local function k_remove()
         log("K test label removed, but layout refresh not verified")
         return
     end
-    log("K test label removed; native heading, faction list and buttons unchanged")
+    log("K test " .. (r.tree and "panel" or "label")
+        .. " removed; native heading, faction list and buttons unchanged")
 end
 
-local function k_add()
+local function k_font(w)
+    local font = read(function() return w.font end)
+    local numeric = (type(font) == "number" or type(font) == "string") and tonumber(font)
+    local explicit = (numeric and numeric > 0 and numeric < math.huge)
+        or (not numeric and type(font) == "string" and #font > 0 and #font <= 128
+            and not font:find("[%c\127]"))
+    return explicit and font or nil, numeric, explicit
+end
+
+local function k_make_panel(r, font)
+    local api = r.api
+    for _, name in ipairs({"button", "hbox", "vbox"}) do
+        if type(read(function() return api[name] end)) ~= "function" then
+            log("K panel: native " .. name .. " constructor unavailable; nothing changed")
+            return
+        end
+    end
+    local button_font = k_font(r.native_button)
+    local gap = read(function() return r.buttons1.gap end)
+    if (type(gap) ~= "number" and type(gap) ~= "string") or not tonumber(gap)
+        or tonumber(gap) < 0 or tonumber(gap) >= math.huge then gap = nil end
+    local roots, created = {}, {}
+    local function discard()
+        -- Only destroy disjoint, verified detached subtrees. If a
+        -- constructor returned an unverified relation, leave it alone.
+        for node, _ in pairs(roots) do
+            local ok, p = pcall(api.GetParent, node.handle)
+            if ok and p == nil and k_tree_valid(api, node) then call(api.Destroy, node.handle) end
+        end
+    end
+    local function make(class, opts, children)
+        for i, child in ipairs(children or {}) do
+            if not roots[child] then return end
+            local ok, p = pcall(api.GetParent, child.handle)
+            if not ok or p ~= nil or not k_tree_valid(api, child) then return end
+            opts[i] = child.handle
+        end
+        local w = read(function() return api[class](opts) end)
+        if not kind(api, w, class) or created[w] then return end
+        local ok, p = pcall(api.GetParent, w)
+        if not ok or p ~= nil then return end
+        local node = {handle = w, kind = class, children = children}
+        created[w] = true
+        if not k_tree_valid(api, node) then return end
+        for _, child in ipairs(children or {}) do roots[child] = nil end
+        roots[node] = true
+        return node
+    end
+    local function label(title, color)
+        return make("label", {title = title, fgcolor = color,
+            font = font, expand = "HORIZONTAL"})
+    end
+    local function button(title)
+        return make("button", {title = title, font = button_font, expand = "HORIZONTAL",
+            action = function()
+                log("K test button clicked: " .. title .. " (no game or server action)")
+                return read(function() return api.DEFAULT end)
+            end})
+    end
+    local function pair(a, b)
+        local left = button(a)
+        local right = left and button(b)
+        if not right then return end
+        return make("hbox", {expand = "HORIZONTAL", gap = gap}, {left, right})
+    end
+    local children = {}
+    local function add(node)
+        if not node then return false end
+        children[#children+1] = node
+        return true
+    end
+    if not add(label(" ", "195 213 220"))
+        or not add(label("SKYNET - test", "255 180 85"))
+        or not add(label("Standing: Ally", "116 222 134"))
+        or not add(pair("Ally", "Neutral"))
+        or not add(pair("KOS", "Clear"))
+        or not add(label("Warranty: 02:34:00", "195 213 220"))
+        or not add(pair("Grant...", "Revoke")) then
+        discard()
+        log("K panel: construction not verified; reload interface")
+        return
+    end
+    local root = make("vbox", {expand = "HORIZONTAL", gap = 0, margin = "0x0"}, children)
+    if not root then
+        discard()
+        log("K panel: container construction not verified; reload interface")
+        return
+    end
+    r.tree = root
+    return root.handle
+end
+
+local function k_add(panel_test)
     if k_owned then log("K: test label already tracked; remove or reload interface first"); return end
     local api = visual_api()
     local r = api and k_layout(api)
@@ -810,20 +923,23 @@ local function k_add()
     end
     -- Unlike flight HUD labels, K may use an inherited/default font
     -- or an explicit named font. Never substitute a fixed pixel size.
-    local font = read(function() return r.heading.font end)
-    local numeric = (type(font) == "number" or type(font) == "string") and tonumber(font)
-    local explicit = (numeric and numeric > 0 and numeric < math.huge)
-        or (not numeric and type(font) == "string" and #font > 0 and #font <= 128
-            and not font:find("[%c\127]"))
-    local opts = {title = "SKYNET - test", fgcolor = "255 180 85", expand = "HORIZONTAL"}
-    if explicit then opts.font = font end
+    local font, numeric, explicit = k_font(r.heading)
     log("K: right column verified; native heading font=" .. font_value(r.heading, "font")
         .. "; " .. (explicit and "copy explicit" or "inherit default"))
     log("K heading face=" .. font_value(r.heading, "fontface")
         .. " size=" .. font_value(r.heading, "fontsize")
         .. " raster=" .. layout_value(read(function() return r.heading.rastersize end)))
-    local w = read(function() return api.label(opts) end)
-    if not kind(api, w, "label") then log("K label creation not verified; reload interface"); return end
+    local w
+    if panel_test then
+        w = k_make_panel(r, font)
+        if not w then return end
+    else
+        w = read(function()
+            return api.label({title = "SKYNET - test", font = font,
+                fgcolor = "255 180 85", expand = "HORIZONTAL"})
+        end)
+        if not kind(api, w, "label") then log("K label creation not verified; reload interface"); return end
+    end
     local parent_ok, p = pcall(api.GetParent, w)
     if not parent_ok or p ~= nil then log("K label not verified detached; reload interface"); return end
     r.label, k_owned = w, r
@@ -834,7 +950,7 @@ local function k_add()
         else
             local ok, current_parent = pcall(api.GetParent, w)
             if ok and current_parent == nil and k_same(r) and at(r.column, 3) == nil
-                and call(api.Destroy, w) then k_owned = nil end
+                and k_members(r) and call(api.Destroy, w) then k_owned = nil end
         end
         log("K append not verified; reload interface if a test row remains")
         return
@@ -846,22 +962,25 @@ local function k_add()
         k_remove()
         return
     end
-    local actual = read(function() return w.font end)
+    local reference = panel_test and r.tree.children[2].handle or w
+    local actual = read(function() return reference.font end)
     local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
-    log("K test label appended; native heading, faction list and buttons unchanged")
+    log("K test " .. (panel_test and "panel" or "label")
+        .. " appended; native heading, faction list and buttons unchanged")
     local matched = explicit and (actual == font
         or (numeric and value and math.abs(value-numeric) < 0.01))
-    log("K label font=" .. font_value(w, "font") .. " match="
+    log("K label font=" .. font_value(reference, "font") .. " match="
         .. (explicit and (matched and "YES" or "NO") or "default/inherited")
-        .. " face=" .. font_value(w, "fontface")
-        .. " size=" .. font_value(w, "fontsize")
-        .. " raster=" .. layout_value(read(function() return w.rastersize end)))
-    if not k_schedule(20000, k_remove) then
+        .. " face=" .. font_value(reference, "fontface")
+        .. " size=" .. font_value(reference, "fontsize")
+        .. " raster=" .. layout_value(read(function() return reference.rastersize end)))
+    local seconds = panel_test and 30 or 20
+    if not k_schedule(seconds*1000, k_remove) then
         log("K automatic removal timer unavailable; removing now")
         k_remove()
         return
     end
-    log("K test will remove itself in 20 seconds; leave K open")
+    log("K test will remove itself in " .. seconds .. " seconds; leave K open")
 end
 
 local function k_visual_after(fn)
@@ -894,6 +1013,7 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "k" then fn = function() k_snapshot("immediate") end
     elseif action == "kafter" then fn = k_after
     elseif action == "kadd" then fn = function() k_visual_after(k_add) end
+    elseif action == "kpanel" then fn = function() k_visual_after(function() k_add(true) end) end
     elseif action == "kremove" then fn = function() k_visual_after(k_remove) end
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
@@ -901,10 +1021,10 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kremove|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v14 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kremove|remove|status|hide|show|typography]")
+log("visual probe v15 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")
