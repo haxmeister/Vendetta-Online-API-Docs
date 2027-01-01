@@ -648,3 +648,28 @@ frame/fill/box/panel functions. No constructors, native modifications,
 textures, captions, or callbacks are invoked or extracted.
 The mock confirms the command works without mutation APIs and does
 not print titles or texture names. Production remains unchanged.
+
+## K v23 live wrapper discovery and v24 native subframe test
+
+The live readback confirmed both FactionStandingTemplate and
+factioncontroltemplate3 are functions. The enumerable IUP inventory
+included pdarootframebg, pdasubframebg, pdasubsubframebg,
+stationsubframebg, stationsubframebgfiller, stationsubhollowframe,
+stationsubsubframebg, and other game-specific wrappers. The earlier
+guesses stationframe, flatframe and backgroundbox were nil.
+
+Only the faction list vbox was verified, with bgcolor=0 0 0
+and border=YES. Its dynamic row handles were not verified through
+the numeric indices, so the exact native row constructor remains
+unknown. The inventory is bounded and not exhaustive.
+
+V24 replaces the retired custom canvas test with knative. It
+tries the existing compact stationsubsubframebg factory around
+the previously verified aligned grid. Neither the wrapper nor its
+content receives a custom background, and the wrapper retains its
+own border and styling. The constructor must return a recognized
+container directly owning the exact single content child; an
+unverified structure is not appended. All test buttons remain
+nonfunctional except for test logging. Mock tests pass. Native
+rendering, signature and ownership still require a live test.
+Production remains unchanged.

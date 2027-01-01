@@ -939,7 +939,7 @@ local function k_dimensions(value)
     if w and h and w > 0 and h > 0 and w < math.huge and h < math.huge then return w, h end
 end
 
-local function k_make_panel(r, font, vbox_test, canvas_test)
+local function k_make_panel(r, font, vbox_test, native_test)
     local api = r.api
     local factory = type(read(function() return api.stationbutton end)) == "function"
         and "stationbutton" or "button"
@@ -947,7 +947,8 @@ local function k_make_panel(r, font, vbox_test, canvas_test)
     -- copied texture or a hand-drawn imitation of a native button.
     log("K button factory=" .. factory .. "; stationbutton="
         .. type(read(function() return api.stationbutton end)))
-    local background = vbox_test and "vbox" or type(read(function() return api.backgroundbox end)) == "function"
+    local background = native_test and "stationsubsubframebg"
+        or vbox_test and "vbox" or type(read(function() return api.backgroundbox end)) == "function"
         and "backgroundbox" or type(read(function() return api.flatframe end)) == "function"
         and "flatframe" or "frame"
     local capabilities = {}
@@ -968,10 +969,6 @@ local function k_make_panel(r, font, vbox_test, canvas_test)
             return
         end
     end
-    if canvas_test and type(read(function() return api.canvas end)) ~= "function" then
-        log("K canvas constructor unavailable; nothing changed")
-        return
-    end
     local button_font = k_font(r.native_button)
     local reference_size = read(function() return r.native_button.size end)
     local reference_raster = read(function() return r.native_button.rastersize end)
@@ -987,12 +984,6 @@ local function k_make_panel(r, font, vbox_test, canvas_test)
     local raster = read(function() return r.heading.rastersize end)
     local height = type(raster) == "string" and tonumber(raster:match("^%s*%d+%s*[xX]%s*(%d+)%s*$"))
     if not gap and height and height > 0 then gap = math.max(1, math.floor(height/3 + 0.5)) end
-    local _, button_height = k_dimensions(reference_raster)
-    local strip_height = height and height > 0 and height or button_height
-    if canvas_test and not strip_height then
-        log("K canvas: native height unavailable; nothing changed")
-        return
-    end
     local padding = gap and math.ceil(gap * 1.5)
     local vertical = gap and math.max(1, math.floor(gap/2 + 0.5))
     local margin = padding and tostring(padding) .. "x" .. tostring(padding)
@@ -1014,6 +1005,16 @@ local function k_make_panel(r, font, vbox_test, canvas_test)
             opts[i] = child.handle
         end
         local w = read(function() return api[constructor or class](opts) end)
+        if native_test and constructor == background then
+            local actual = type(w) == "userdata" and read(function() return api.GetType(w) end)
+            log("K native styled factory returned " .. (actual == "frame" and "frame"
+                or actual == "vbox" and "vbox" or actual == "hbox" and "hbox"
+                or actual == "cbox" and "cbox" or "unverified type"))
+            if actual ~= "frame" and actual ~= "vbox" and actual ~= "hbox" and actual ~= "cbox" then
+                return
+            end
+            class = actual
+        end
         if not kind(api, w, class) or created[w] then return end
         local ok, p = pcall(api.GetParent, w)
         if not ok or p ~= nil then return end
@@ -1071,32 +1072,15 @@ local function k_make_panel(r, font, vbox_test, canvas_test)
         log("K panel: construction not verified; reload interface")
         return
     end
-    if canvas_test then
-        -- A plain canvas with no drawing callback or image. Compare
-        -- two background colors in a small independently sized row;
-        -- no overlapping controls or manual coordinates.
-        local function strip(color)
-            return make("canvas", {bgcolor = color, border = "NO",
-                scrollbar = "NO", expand = "HORIZONTAL",
-                rastersize = strip_height .. "x" .. strip_height})
-        end
-        local left = strip(dark)
-        local right = left and strip("75 100 125")
-        local row = right and make("hbox", {expand = "HORIZONTAL", gap = gap},
-            {left, right})
-        if not add(label("Background test:", "195 213 220")) or not add(row) then
-            discard()
-            log("K canvas construction not verified; reload interface")
-            return
-        end
-        r.probe_canvas = {left.handle, right.handle}
-    end
-    local content = make("vbox", {expand = "HORIZONTAL", gap = vertical,
-        margin = margin, bgcolor = dark}, children)
-    -- Isolate the plain vbox from the themed frame. Only the
-    -- inner content gets the dark background; the spacer stays outside.
+    local content_opts = {expand = "HORIZONTAL", gap = vertical, margin = margin}
+    if not native_test then content_opts.bgcolor = dark end
+    local content = make("vbox", content_opts, children)
+    -- Use a real VO factory without overriding its background, border,
+    -- texture, or font. Require the exact owned content as its only child.
     local framed = content
-    if not vbox_test then
+    if native_test then
+        framed = content and make("frame", {expand = "HORIZONTAL"}, {content}, background)
+    elseif not vbox_test then
         local frame_opts = {expand = "HORIZONTAL", bgcolor = dark}
         if background == "frame" then frame_opts.border = "NO" end
         framed = content and make(background, frame_opts, {content})
@@ -1110,7 +1094,8 @@ local function k_make_panel(r, font, vbox_test, canvas_test)
         return
     end
     r.tree, r.probe_frame, r.probe_content = root, framed.handle, content.handle
-    r.vbox_test = vbox_test
+    r.vbox_test = vbox_test and not native_test
+    r.native_test = native_test
     r.probe_header = children[1].handle
     r.probe_rows = {children[3], children[4], children[7]}
     r.probe_button = children[3].children[1].handle
@@ -1171,7 +1156,7 @@ local function k_align_grid(r)
     return k_attached(r)
 end
 
-local function k_add(panel_test, vbox_test, canvas_test)
+local function k_add(panel_test, vbox_test, native_test)
     if k_owned then log("K: test label already tracked; remove or reload interface first"); return end
     local api = visual_api()
     local r = api and k_layout(api)
@@ -1189,7 +1174,7 @@ local function k_add(panel_test, vbox_test, canvas_test)
         .. " raster=" .. layout_value(read(function() return r.heading.rastersize end)))
     local w
     if panel_test then
-        w = k_make_panel(r, font, vbox_test, canvas_test)
+        w = k_make_panel(r, font, vbox_test, native_test)
         if not w then return end
     else
         w = read(function()
@@ -1252,14 +1237,8 @@ local function k_add(panel_test, vbox_test, canvas_test)
                 .. " gap=" .. layout_value(read(function() return r.probe_content.gap end))
                 .. " raster=" .. layout_value(read(function() return r.probe_content.rastersize end))
                 .. "; no frame or image")
-            if r.probe_canvas then
-                for i, canvas in ipairs(r.probe_canvas) do
-                    log("K canvas " .. i .. " bg=" .. layout_value(read(function() return canvas.bgcolor end))
-                        .. " border=" .. layout_value(read(function() return canvas.border end))
-                        .. " raster=" .. layout_value(read(function() return canvas.rastersize end)))
-                end
-            end
         else
+            if r.native_test then log("K native styled frame; no style overrides") end
             log("K frame bg=" .. layout_value(read(function() return r.probe_frame.bgcolor end))
                 .. " content bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
                 .. " border=" .. layout_value(read(function() return r.probe_frame.border end))
@@ -1313,7 +1292,7 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "kadd" then fn = function() k_visual_after(k_add) end
     elseif action == "kpanel" then fn = function() k_visual_after(function() k_add(true) end) end
     elseif action == "kvbox" then fn = function() k_visual_after(function() k_add(true, true) end) end
-    elseif action == "kcanvas" then fn = function() k_visual_after(function() k_add(true, true, true) end) end
+    elseif action == "knative" then fn = function() k_visual_after(function() k_add(true, false, true) end) end
     elseif action == "kremove" then fn = function() k_visual_after(k_remove) end
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
@@ -1321,10 +1300,10 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|kcanvas|kremove|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|knative|kremove|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v23 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|kcanvas|kremove|remove|status|hide|show|typography]")
+log("visual probe v24 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|knative|kremove|remove|status|hide|show|typography]")

@@ -267,32 +267,10 @@ button sizes and owned-tree removal even without a frame factory.
 Live drawing is unverified: reading back a color does not prove
 that a layout container paints the color. Production is unchanged.
 
-## Twenty-second live test: plain canvas background
+## Retired canvas experiment
 
-V21 kept the grid aligned but the screenshot showed no distinct
-dark vbox surface. Standard IUP documents vbox as a layout-only
-container and canvas as an element with a paintable background.
-
-With K closed, run:
-
-```text
-/targetprobe kcanvas
-```
-
-Open K immediately and leave it open. The unframed test panel
-includes two small native canvas strips underneath its controls.
-The left requests RGB 24 32 40, and the right requests 75 100 125.
-Neither uses images, a custom drawing callback, or fixed
-coordinates. The strip height derives from the current native
-heading or button height. If the two colors visibly differ,
-the client has a native way to paint a solid color; this does
-not yet show that it can be used behind the controls.
-
-Capture the panel and the K canvas chat lines. Leave K open
-for thirty seconds after it appears to verify cleanup. If the
-window has closed or changed, reload rather than forcing removal.
-The kvbox and kpanel commands are unchanged. No production
-Skynet code is changed.
+V22 included a separate canvas color experiment. The user chose not
+to pursue custom background rendering; the command is removed in v24.
 
 ## Twenty-third live test: inspect faction row containers
 
@@ -317,6 +295,35 @@ and player/faction captions are not printed. No factory is called.
 
 This is read-only research. No custom images, canvases, or changes to
 production Skynet are needed for this test.
+
+## Twenty-fourth live test: native styled subframe
+
+The v23 live readback confirmed both historical faction template
+functions exist and exposed the game's native IUP styled wrappers,
+including stationsubframebg and stationsubsubframebg. The faction
+list's numeric children were not verified in this capture, so its
+specific row factory remains unknown.
+
+With K closed:
+
+```text
+/targetprobe knative
+```
+
+Open K immediately and wait six seconds. The ordinary aligned
+test controls are wrapped using the game's
+`iup.stationsubsubframebg` factory. No color, border, image, or
+font overrides are supplied to the native wrapper. The test calls
+only this one new constructor and verifies that it returns an
+owned container with the exact test content as its sole child.
+An unknown wrapper shape is not attached.
+
+Capture the panel and the K native styled factory chat line.
+Leave K open for thirty seconds after the panel appears to verify
+removal. Mock tests cover factory availability, no style overrides,
+unexpected structure refusal, aligned buttons and cleanup.
+The live wrapper rendering and signature remain unverified;
+production is unchanged.
 
 ## Read-only snapshot
 

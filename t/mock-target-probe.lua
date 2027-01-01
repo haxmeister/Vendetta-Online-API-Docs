@@ -914,49 +914,62 @@ assert(column[1] == heading and column[2] == factions)
 timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and attrs[content].destroyed and invalid_calls == 0)
 
--- A missing canvas is a read-only failure; the plain vbox
--- remains separately available.
+-- A missing native themed factory must leave the native UI alone.
 lines, command = {}, nil
 e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
-e.iup.canvas = nil
+e.iup.stationsubsubframebg = nil
 install(e)
-run("kcanvas")
+run("knative")
 attrs[menu].visible = "YES"
 timers[1].fn()
 assert(not column[3] and #changes == 0)
-assert(output():find("K canvas constructor unavailable", 1, true))
+assert(output():find("stationsubsubframebg constructor unavailable", 1, true))
 
--- Test two original solid-color native canvas controls, no callbacks
--- or images and no changes to the native layout.
+-- One normal native constructor with no background/style overrides.
+-- Its verified direct child is the same aligned test grid.
 lines, command = {}, nil
 e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
-e.iup.frame = nil
+e.iup.frame = function() error("generic frame not needed") end
+e.iup.canvas = function() error("canvas not needed") end
 e.iup.image = function() error("image not needed") end
-attrs[heading].rastersize = "300x20"
-e.iup.canvas = function(opts)
-    assert(opts.action == nil and opts.image == nil and opts.border == "NO"
-        and opts.scrollbar == "NO" and opts.expand == "HORIZONTAL")
-    local w = widget("canvas", nil)
-    attrs[w].bgcolor, attrs[w].border, attrs[w].rastersize = opts.bgcolor, opts.border, opts.rastersize
+local themed_calls = 0
+e.iup.stationsubsubframebg = function(opts)
+    themed_calls = themed_calls + 1
+    assert(opts.bgcolor == nil and opts.border == nil and opts.image == nil and opts.font == nil)
+    assert(opts.expand == "HORIZONTAL" and native(opts[1]).kind == "vbox")
+    local w = widget("frame", nil, opts[1])
+    attrs[w].bgcolor, attrs[w].border = "42 50 60", "YES"
     return w
 end
 install(e)
-run("kcanvas")
+run("knative")
 attrs[menu].visible = "YES"
 timers[1].fn()
 panel_test = assert(column[3])
-content = panel_test[2]
-local strip_row = content[9]
-assert(content[8].title == "Background test:" and native(strip_row).kind == "hbox")
-assert(native(strip_row[1]).kind == "canvas" and native(strip_row[2]).kind == "canvas")
-assert(strip_row[1].bgcolor == "24 32 40" and strip_row[2].bgcolor == "75 100 125")
-assert(strip_row[1].rastersize == "20x20" and strip_row[2].rastersize == "20x20")
-assert(output():find("K canvas 1 bg=24 32 40", 1, true))
-assert(output():find("K canvas 2 bg=75 100 125", 1, true))
+local themed = panel_test[2]
+content = themed[1]
+assert(themed_calls == 1 and native(themed).kind == "frame" and content.bgcolor == nil)
+assert(themed.bgcolor == "42 50 60" and themed.border == "YES")
+assert(output():find("K native styled factory returned frame", 1, true))
+assert(output():find("K native styled frame; no style overrides", 1, true))
 assert(output():find("K grid uniform=YES", 1, true))
-local first_strip = strip_row[1]
+assert(column[1] == heading and column[2] == factions)
 timers[2].fn()
-assert(not column[3] and attrs[panel_test].destroyed and attrs[first_strip].destroyed and invalid_calls == 0)
+assert(not column[3] and attrs[panel_test].destroyed and attrs[themed].destroyed and invalid_calls == 0)
+
+-- Unexpected native wrapper structure is not attached or destroyed
+-- through an unverified ownership chain.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.stationsubsubframebg = function(opts)
+    return widget("frame", nil, widget("vbox", nil, opts[1]))
+end
+install(e)
+run("knative")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(not column[3] and output():find("container construction not verified", 1, true))
+assert(invalid_calls == 0)
 
 -- Read-only faction style inspection must neither call native
 -- factories nor disclose titles or texture identifiers.
