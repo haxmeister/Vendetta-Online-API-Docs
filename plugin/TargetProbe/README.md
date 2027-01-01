@@ -326,6 +326,39 @@ The v24 live screenshot confirms the native dark background and
 aligned buttons. The exact diagnostic readback, cleanup and smaller
 display behavior were not supplied for this test. Production is unchanged.
 
+## Twenty-fifth live test: displayed character identity
+
+Before wiring the buttons to the server, verify the character named
+in the native K dialog. This may differ from the current flight target.
+
+With K closed and another player targeted:
+
+```text
+/targetprobe kidentity
+```
+
+Open K immediately and leave it open for six seconds. Capture all
+K identity / K warranty input factories lines through END K identity.
+This does not add a visual panel or make any Skynet request.
+If possible, repeat with a character-info dialog opened for a
+different player than the selected flight target. A guild-tagged
+player is particularly useful.
+
+The probe verifies the known heading label and exact title prefix,
+then checks the name-to-ID and ID-to-name round-trip. A stripped
+guild prefix is accepted only when the native guild tag agrees.
+It rejects NPC headings, ambiguous names and a title that changes
+during the lookup. Radar agreement and the current flight target
+are reported separately; no name or numeric character ID is printed.
+The historical CHARINFOMENU_TOGGLE event is observed only during
+the armed capture. Its argument shapes and identity matches, and
+possible duration-input factories, are reported without invoking
+any UI constructors.
+
+Mock tests exercise guild tags, a different flight target, absent
+radar data, an NPC, a changing title, and event capture. The native
+identity lookup and event delivery need live verification.
+
 ## Read-only snapshot
 
 ```text

@@ -670,8 +670,10 @@ local function k_snapshot(mode)
 end
 
 local k_timer, k_generation, k_unloading = nil, 0, false
-local k_owned
+local k_owned, k_identity_capture
+local k_identity_event_registered = false
 local function cancel_k()
+    k_identity_capture = nil
     k_generation = k_generation + 1
     local previous = k_timer
     k_timer = nil
@@ -755,8 +757,141 @@ local function k_layout(api)
     end
     if read(function() return buttons1[1].title end) ~= "Give Money"
         or read(function() return buttons2[6].title end) ~= "Close" then return end
-    return {api = api, menu = menu, column = column, heading = heading,
+    return {api = api, menu = menu, main = main, column = column, heading = heading,
         factions = factions, buttons1 = buttons1, native_button = buttons1[1], anchors = anchors}
+end
+
+-- The K dialog may outlive or differ from the current flight target.
+-- Identify its displayed title without relying on GetTargetInfo.
+local function k_identity_title(r)
+    local section = at(r.main, 1)
+    if not kind(r.api, section, "vbox")
+        or read(function() return r.api.GetParent(section) end) ~= r.main then return end
+    local title = at(section, 1)
+    if not kind(r.api, title, "label")
+        or read(function() return r.api.GetParent(title) end) ~= section then return end
+    local raw = read(function() return title.title end)
+    if type(raw) ~= "string" or #raw > 256 then return end
+    return title, raw
+end
+
+local function k_valid_id(id)
+    return type(id) == "number" and id >= 1 and id <= 999999999999999
+        and id == math.floor(id)
+end
+
+local function k_identity_snapshot(capture)
+    local api = read(function() return iup end)
+    if not api or type(read(function() return api.GetType end)) ~= "function"
+        or type(read(function() return api.GetParent end)) ~= "function" then
+        log("K identity: read API unavailable")
+        return
+    end
+    local r = k_layout(api)
+    if not r then log("K identity: expected open layout not verified"); return end
+    local w, raw = k_identity_title(r)
+    if not w then log("K identity: header path not verified"); return end
+    -- Only the game-specific color escape already used by VO is
+    -- normalized. Other control characters or unfamiliar headings
+    -- are not interpreted as a character name.
+    local title, colors = raw:gsub("\127%x%x%x%x%x%x", "")
+    local body = title:match("^Information for (.+)$")
+    local tag, untagged
+    if body then tag, untagged = body:match("^%[([^%[%]]+)%] (.+)$") end
+    local clean = body and not body:find("[%z\1-\31\127]")
+        and body:find("%S") and not body:match("^%s") and not body:match("%s$")
+    local npc = body and (body:sub(1,1) == "*" or untagged and untagged:sub(1,1) == "*")
+    log("K identity heading: prefix=" .. (body and "YES" or "NO")
+        .. " colors=" .. colors .. " guild-prefix=" .. (tag and "YES" or "NO")
+        .. " NPC=" .. (npc and "YES" or "NO"))
+    local verified, ambiguous
+    local function candidate(name, expected_tag)
+        local id = read(function() return GetCharacterIDByName(name) end)
+        if not k_valid_id(id) or read(function() return GetPlayerName(id) end) ~= name then return end
+        if expected_tag and read(function() return GetGuildTag(id) end) ~= expected_tag then return end
+        if verified and (verified.id ~= id or verified.name ~= name) then ambiguous = true; return end
+        verified = {id=id, name=name, tagged=expected_tag ~= nil}
+    end
+    if clean and not npc then
+        candidate(body)
+        if tag and #tag <= 32 then candidate(untagged, tag) end
+    end
+    local radar, current = "not-confirmed", "not-confirmed"
+    if verified and not ambiguous then
+        local hit, conflict, count = false, false, 0
+        local radar_ok = pcall(function()
+            ForEachPlayer(function(id)
+                count = count + 1
+                if count > 2048 then return end
+                if k_valid_id(id) and GetPlayerName(id) == verified.name then
+                    if id == verified.id then hit = true else conflict = true end
+                end
+            end)
+        end)
+        radar = not radar_ok and "unavailable" or count > 2048 and "bounded"
+            or conflict and "conflict" or hit and "MATCH" or "not-seen"
+        local target = read(function() return GetTargetInfo() end)
+        current = (type(target) ~= "string" or target == "") and "none"
+            or target == verified.name and "SAME" or "DIFFERENT"
+    end
+    local again = k_layout(api)
+    local final_w, final_raw
+    if again and again.menu == r.menu and again.main == r.main then
+        final_w, final_raw = k_identity_title(again)
+    end
+    if final_w ~= w or final_raw ~= raw then
+        log("K identity: header changed during lookup; discarded")
+        return
+    end
+    local result = ambiguous and "AMBIGUOUS" or verified and "MATCH" or "not-confirmed"
+    log("K identity name/ID round-trip=" .. result .. " radar=" .. radar
+        .. " flight-target=" .. current)
+    if ambiguous then verified = nil end
+    -- Probe named native fields by shape/match only. Do not print
+    -- player names, IDs or arbitrary game state.
+    local fields = {}
+    for _, key in ipairs({"charid", "char_id", "characterid", "character_id",
+        "playerid", "player_id", "targetid", "target_id", "charname",
+        "charactername", "playername", "targetname"}) do
+        local value = read(function() return r.menu[key] end)
+        if value ~= nil then
+            local match = verified and (value == verified.id or value == verified.name
+                or value == string.format("%.0f", verified.id))
+            fields[#fields+1] = key .. "=" .. shape(value) .. (match and ":MATCH" or "")
+        end
+    end
+    log("K identity menu fields: " .. (#fields > 0 and table.concat(fields, " ") or "none"))
+    log("K identity toggle registered=" .. (k_identity_event_registered and "YES" or "NO")
+        .. " samples=" .. capture.count)
+    for i, event in ipairs(capture.events) do
+        local values = {}
+        for _, arg in ipairs(event.args) do
+            local match = verified and (arg.value == verified.id or arg.value == verified.name
+                or arg.value == string.format("%.0f", verified.id))
+            values[#values+1] = arg.kind .. (match and ":MATCH" or "")
+        end
+        log("K identity toggle " .. i .. " argc=" .. event.n
+            .. " shapes=" .. (#values > 0 and table.concat(values," ") or "none"))
+    end
+    local input = {}
+    for _, key in ipairs({"text", "stationtext", "stationedit", "list", "stationlist",
+        "dropdown", "stationdropdown", "dialog", "stationbutton"}) do
+        input[#input+1] = key .. "=" .. type(read(function() return api[key] end))
+    end
+    log("K warranty input factories: " .. table.concat(input," ")
+        .. " msgdlgtemplate1a=" .. type(read(function() return msgdlgtemplate1a end)))
+    log("END K identity; read-only")
+end
+
+local function k_identity_after()
+    local capture = {count=0, events={}}
+    if k_schedule(6000, function()
+        k_identity_capture = nil
+        k_identity_snapshot(capture)
+    end) then
+        k_identity_capture = capture
+        log("Open K for a player now and leave it open for at least 6 seconds")
+    end
 end
 
 -- Inspect the actual faction rows for a native background container.
@@ -1276,6 +1411,25 @@ if type(register) == "function" then
         k_owned = nil
     end
     pcall(register, lifecycle, "UNLOAD_INTERFACE")
+    function lifecycle:CHARINFOMENU_TOGGLE(...)
+        local capture = k_identity_capture
+        if not capture or k_unloading then return end
+        capture.count = capture.count + 1
+        if #capture.events >= 4 then return end
+        local event = {n=select("#", ...), args={}}
+        for i=1, math.min(event.n, 6) do
+            local value = select(i, ...)
+            local typ = type(value)
+            local arg = {kind=shape(value)}
+            if typ == "number" or typ == "boolean" or typ == "string" and #value <= 256 then
+                arg.value = value
+            end
+            event.args[i] = arg
+        end
+        capture.events[#capture.events+1] = event
+    end
+    local registered, result = pcall(register, lifecycle, "CHARINFOMENU_TOGGLE")
+    k_identity_event_registered = registered and result ~= false
 end
 
 RegisterUserCommand("targetprobe", function(_, args)
@@ -1288,6 +1442,7 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "layout" then fn = function() add_row(nil, nil, true) end
     elseif action == "k" then fn = function() k_snapshot("immediate") end
     elseif action == "kafter" then fn = k_after
+    elseif action == "kidentity" then fn = k_identity_after
     elseif action == "kfaction" then fn = function() k_visual_after(k_faction_style) end
     elseif action == "kadd" then fn = function() k_visual_after(k_add) end
     elseif action == "kpanel" then fn = function() k_visual_after(function() k_add(true) end) end
@@ -1300,10 +1455,10 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|knative|kremove|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kidentity|kfaction|kadd|kpanel|kvbox|knative|kremove|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v24 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kfaction|kadd|kpanel|kvbox|knative|kremove|remove|status|hide|show|typography]")
+log("visual probe v25 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kidentity|kfaction|kadd|kpanel|kvbox|knative|kremove|remove|status|hide|show|typography]")

@@ -999,6 +999,105 @@ assert(not output():find("Private rating", 1, true))
 assert(not output():find("Private texture name", 1, true))
 assert(invalid_calls == 0)
 
+-- K identity is drawn from the displayed header, not the live
+-- flight target. All lookups are local and no game widget is modified.
+local function identity_environment(title, flight, roster)
+    local env, dialog, col, _, _, _, ts, edits = k_visual_environment()
+    local section = dialog[1][1][1][1][1]
+    local label = widget("label", title)
+    attrs[section][1], attrs[label].parent = label, section
+    local toggle
+    env.RegisterEvent = function(obj,event)
+        if event == "CHARINFOMENU_TOGGLE" then
+            toggle = function(...) obj:CHARINFOMENU_TOGGLE(...) end
+        end
+    end
+    local ids = {["Private Pilot"]=918273, ["Other Pilot"]=918274}
+    local names = {[918273]="Private Pilot",[918274]="Other Pilot"}
+    env.GetCharacterIDByName = function(name) return ids[name] end
+    env.GetPlayerName = function(id) return names[id] end
+    env.GetGuildTag = function(id) if id == 918273 then return "TAG" end end
+    env.GetTargetInfo = function() return flight end
+    env.ForEachPlayer = function(callback)
+        for _, id in ipairs(roster or {918273,918274}) do callback(id) end
+    end
+    env.iup.Append, env.iup.Destroy, env.iup.Map = nil, nil, nil
+    return env, dialog, col, label, ts, edits, function(...) toggle(...) end
+end
+
+lines, command = {}, nil
+local identity_env, identity_menu, identity_column, identity_label, identity_timers, identity_edits, toggle =
+    identity_environment("Information for [TAG] Private Pilot", "Other Pilot")
+attrs[identity_menu].charid = 918273
+install(identity_env)
+run("kidentity")
+toggle(918273, "Private Pilot", true)
+attrs[identity_menu].visible = "YES"
+identity_timers[1].fn()
+assert(#identity_edits == 0 and not identity_column[3])
+assert(output():find("guild-prefix=YES NPC=NO",1,true))
+assert(output():find("round-trip=MATCH radar=MATCH flight-target=DIFFERENT",1,true))
+assert(output():find("charid=number:MATCH",1,true))
+assert(output():find("toggle registered=YES samples=1",1,true))
+assert(output():find("number:MATCH string(13):MATCH boolean",1,true))
+assert(not output():find("Private Pilot",1,true) and not output():find("918273",1,true))
+assert(invalid_calls == 0)
+local before_toggle = #lines
+toggle(918273)
+assert(#lines == before_toggle) -- not armed after capture
+
+-- Plain and colored title with no currently selected flight target,
+-- and roster absence are reported distinctly, not treated as a match.
+lines, command = {}, nil
+identity_env, identity_menu, identity_column, identity_label, identity_timers, identity_edits =
+    identity_environment("Information for " .. string.char(127) .. "FFFFFFPrivate Pilot", nil, {})
+install(identity_env)
+run("kidentity")
+attrs[identity_menu].visible = "YES"
+identity_timers[1].fn()
+assert(output():find("colors=1 guild-prefix=NO",1,true))
+assert(output():find("round-trip=MATCH radar=not-seen flight-target=none",1,true))
+assert(#identity_edits == 0)
+
+-- An incorrect tag does not authorize a stripped-name match.
+lines, command = {}, nil
+identity_env, identity_menu, identity_column, identity_label, identity_timers, identity_edits =
+    identity_environment("Information for [WRONG] Private Pilot","Private Pilot")
+install(identity_env)
+run("kidentity")
+attrs[identity_menu].visible = "YES"
+identity_timers[1].fn()
+assert(output():find("round-trip=not-confirmed",1,true))
+
+-- A title that changes during the lookup cannot produce a result.
+lines, command = {}, nil
+identity_env, identity_menu, identity_column, identity_label, identity_timers, identity_edits =
+    identity_environment("Information for Private Pilot","Private Pilot")
+identity_env.GetCharacterIDByName = function()
+    attrs[identity_label].title = "Information for Other Pilot"
+    return 918273
+end
+install(identity_env)
+run("kidentity")
+attrs[identity_menu].visible = "YES"
+identity_timers[1].fn()
+assert(output():find("header changed during lookup; discarded",1,true))
+assert(not output():find("round-trip=MATCH",1,true))
+
+-- NPC heading is not sent to the character ID lookup.
+lines, command = {}, nil
+identity_env, identity_menu, identity_column, identity_label, identity_timers, identity_edits =
+    identity_environment("Information for *Some Station Guard","Private Pilot")
+local looked_up = false
+identity_env.GetCharacterIDByName = function() looked_up = true; return 918273 end
+install(identity_env)
+run("kidentity")
+attrs[identity_menu].visible = "YES"
+identity_timers[1].fn()
+assert(not looked_up and output():find("NPC=YES",1,true))
+assert(output():find("round-trip=not-confirmed",1,true))
+assert(#identity_edits == 0 and invalid_calls == 0)
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()

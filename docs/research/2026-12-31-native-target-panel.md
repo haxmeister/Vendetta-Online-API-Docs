@@ -697,3 +697,48 @@ then bind the existing local standings cache and permission-checked
 Skynet actions to the owned controls. Do not infer that a screenshot
 of test data establishes actual target identity or working actions.
 Production remains unchanged.
+
+## K v25: identity and warranty duration
+
+The user approved continuing toward functional controls and noted
+that the warranty grant needs a duration. Keep Grant... on the
+compact native panel; it will open a native amount/unit chooser
+with explicit confirmation and cancel. An amount in seconds,
+minutes, hours or days can be converted to integer seconds and
+validated against the existing server limit (1 through 315360000
+seconds per grant). The dialog should indicate that active
+warranties are extended rather than replaced.
+
+The existing client slash command sends warranty.grant with
+duration_seconds; the server determines the timestamp and extends
+an active warranty from its existing expiration. The server
+authorizes standing_write and warranty_write independently, and
+the alliance.status reply provides current permission names.
+Clear must remove only the base standing, and Revoke must remove
+only the warranty. No automatic retry of a grant after an uncertain
+response. See the current client and server feature-branch
+documentation and implementations, including
+[server API](https://github.com/haxmeister/VO-Skynet-Server/blob/feature/server-foundation/docs/api.md#character-standings).
+Do not display private data from an incomplete cache or assume
+read access implies either editing permission.
+
+V25 is a read-only lead-in to the real controls. The kidentity
+command verifies the first title label in the known K header
+section, parses only the exact Information for prefix, and checks
+a name-to-ID and reverse-name round-trip. A stripped guild tag
+requires a matching native GetGuildTag result. It rejects NPCs,
+ambiguous candidates and changes in the verified title during
+lookup. Radar presence and selected flight target are separate
+facts, not the source of the candidate name. The probe checks
+candidate native menu fields and captures the shapes of up to
+four CHARINFOMENU_TOGGLE events during the armed six-second
+window. No actual character names or IDs are printed. Availability
+of candidate text/list and dialog constructors is logged without
+calling them.
+
+A live sample is needed before choosing a production identity
+strategy; a name round-trip alone is not proof that the dialog
+target can be safely edited in all situations. Mock tests cover
+a different flight target, tag validation, color escapes, missing
+radar presence, changing title, an NPC, and event arguments.
+No production code or server requests were made.
