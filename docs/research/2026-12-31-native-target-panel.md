@@ -427,3 +427,18 @@ inner vbox expands vertically. The mock covers placement in the
 tree, indexed/native-only append, closed-window refusal, safe
 removal, unfamiliar layout refusal, and rollback after map failure.
 No production code changes are made by this experiment.
+
+## K v13 live result: font guard
+
+The user reported no label. Chat showed "K: native heading font not
+verified; nothing changed". The layout guard was passed, but the
+faction heading did not expose a verified positive numeric font.
+This is not evidence that the native append fails.
+
+V14 copies an explicit positive numeric or named font when present.
+Otherwise it leaves the font unset to allow native default/inherited
+rendering. It reports font, face, size and raster for the heading and
+test label; no fixed dimensions or sizes are introduced. Mock tests
+cover explicit numeric, named and inherited/default fonts. Actual
+type, font rendering, placement and automatic removal remain to be
+verified in game. Production Skynet is unchanged.

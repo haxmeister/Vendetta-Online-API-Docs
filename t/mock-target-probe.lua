@@ -671,6 +671,26 @@ assert(output():find("K map/refresh failed", 1, true))
 assert(output():find("K test label removed", 1, true))
 assert(invalid_calls == 0)
 
+-- The K heading may use an inherited default or a named font rather
+-- than the HUD's numeric font. Never invent a size for the former.
+for _, variant in ipairs({{false, false}, {"Play-Bold", true}, {0, false}}) do
+    lines, command = {}, nil
+    e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+    attrs[heading].font = variant[1] ~= false and variant[1] or nil
+    install(e)
+    run("kadd")
+    attrs[menu].visible = "YES"
+    timers[1].fn()
+    label = assert(column[3])
+    if variant[2] then
+        assert(label.font == variant[1] and output():find("copy explicit", 1, true))
+    else
+        assert(label.font == nil and output():find("inherit default", 1, true))
+    end
+    timers[2].fn()
+    assert(not column[3] and attrs[label].destroyed and invalid_calls == 0)
+end
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()

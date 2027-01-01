@@ -162,7 +162,7 @@ but never invokes them. The timer is cancelled on interface unload.
 No native widget, key binding, interaction button, or production
 Skynet code is changed.
 
-## Thirteenth live test: temporary K right-column label
+## Fourteenth live test: temporary K right-column label
 
 The v12 capture identified the faction standings column inside
 CharInfoMenu. V13 offers a deliberately limited visual test of
@@ -185,7 +185,8 @@ the game interface. If the same native window is still available,
 
 The test requires an open CharInfoMenu dialog with the live-captured
 path and exact native headings and button rows. It copies the
-native faction heading font, checks native parents before/after
+native faction heading font when explicit (or leaves the font unset
+for inherited/default scaling), checks native parents before/after
 attachment, and verifies detachment before destroying only the
 owned label. It does not mutate the native list, buttons, frame
 dimensions or callbacks. A closed or changed layout stops removal

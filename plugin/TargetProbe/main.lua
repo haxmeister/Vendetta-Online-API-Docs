@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (thirteenth live test).
+-- Standalone VO target UI research probe (fourteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -808,17 +808,21 @@ local function k_add()
         log("K: expected open character-info layout not verified; nothing changed")
         return
     end
+    -- Unlike flight HUD labels, K may use an inherited/default font
+    -- or an explicit named font. Never substitute a fixed pixel size.
     local font = read(function() return r.heading.font end)
     local numeric = (type(font) == "number" or type(font) == "string") and tonumber(font)
-    if not numeric or numeric <= 0 or numeric >= math.huge or numeric ~= numeric then
-        log("K: native heading font not verified; nothing changed")
-        return
-    end
-    log("K: right column verified; native heading font=" .. tostring(font))
-    local w = read(function()
-        return api.label({title = "SKYNET - test", font = font,
-            fgcolor = "255 180 85", expand = "HORIZONTAL"})
-    end)
+    local explicit = (numeric and numeric > 0 and numeric < math.huge)
+        or (not numeric and type(font) == "string" and #font > 0 and #font <= 128
+            and not font:find("[%c\127]"))
+    local opts = {title = "SKYNET - test", fgcolor = "255 180 85", expand = "HORIZONTAL"}
+    if explicit then opts.font = font end
+    log("K: right column verified; native heading font=" .. font_value(r.heading, "font")
+        .. "; " .. (explicit and "copy explicit" or "inherit default"))
+    log("K heading face=" .. font_value(r.heading, "fontface")
+        .. " size=" .. font_value(r.heading, "fontsize")
+        .. " raster=" .. layout_value(read(function() return r.heading.rastersize end)))
+    local w = read(function() return api.label(opts) end)
     if not kind(api, w, "label") then log("K label creation not verified; reload interface"); return end
     local parent_ok, p = pcall(api.GetParent, w)
     if not parent_ok or p ~= nil then log("K label not verified detached; reload interface"); return end
@@ -845,7 +849,12 @@ local function k_add()
     local actual = read(function() return w.font end)
     local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
     log("K test label appended; native heading, faction list and buttons unchanged")
-    log("K font match=" .. (value and math.abs(value-numeric) < 0.01 and "YES" or "NO")
+    local matched = explicit and (actual == font
+        or (numeric and value and math.abs(value-numeric) < 0.01))
+    log("K label font=" .. font_value(w, "font") .. " match="
+        .. (explicit and (matched and "YES" or "NO") or "default/inherited")
+        .. " face=" .. font_value(w, "fontface")
+        .. " size=" .. font_value(w, "fontsize")
         .. " raster=" .. layout_value(read(function() return w.rastersize end)))
     if not k_schedule(20000, k_remove) then
         log("K automatic removal timer unavailable; removing now")
@@ -898,4 +907,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v13 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kremove|remove|status|hide|show|typography]")
+log("visual probe v14 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kremove|remove|status|hide|show|typography]")
