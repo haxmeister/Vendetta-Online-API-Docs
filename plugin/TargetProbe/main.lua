@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (eighteenth live test).
+-- Standalone VO target UI research probe (nineteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -873,6 +873,12 @@ local function k_make_panel(r, font)
         capabilities[#capabilities+1] = name .. "=" .. type(read(function() return api[name] end))
     end
     log("K background factory=" .. background .. "; " .. table.concat(capabilities, " "))
+    local color_api = {}
+    for _, name in ipairs({"SetHandle", "GetHandle", "SetAttributeHandle",
+        "GetAttributeHandle", "LoadImage", "image", "canvas"}) do
+        color_api[#color_api+1] = name .. "=" .. type(read(function() return api[name] end))
+    end
+    log("K color API: " .. table.concat(color_api, " "))
     for _, name in ipairs({factory, "hbox", "vbox", background}) do
         if type(read(function() return api[name] end)) ~= "function" then
             log("K panel: native " .. name .. " constructor unavailable; nothing changed")
@@ -897,7 +903,7 @@ local function k_make_panel(r, font)
     local padding = gap and math.ceil(gap * 1.5)
     local vertical = gap and math.max(1, math.floor(gap/2 + 0.5))
     local margin = padding and tostring(padding) .. "x" .. tostring(padding)
-    local dark = "35 43 52"
+    local dark = "24 32 40"
     local roots, created = {}, {}
     local function discard()
         -- Only destroy disjoint, verified detached subtrees. If a
@@ -974,7 +980,11 @@ local function k_make_panel(r, font)
     end
     local content = make("vbox", {expand = "HORIZONTAL", gap = vertical,
         margin = margin, bgcolor = dark}, children)
-    local framed = content and make(background, {expand = "HORIZONTAL", bgcolor = dark}, {content})
+    -- The game-themed frame ignored BGCOLOR with its default border.
+    -- Test the native borderless variant without providing a texture.
+    local frame_opts = {expand = "HORIZONTAL", bgcolor = dark}
+    if background == "frame" then frame_opts.border = "NO" end
+    local framed = content and make(background, frame_opts, {content})
     local spacer = framed and label(" ", "195 213 220")
     local root = spacer and make("vbox", {expand = "HORIZONTAL", gap = 0, margin = "0x0"},
         {spacer, framed})
@@ -1121,6 +1131,7 @@ local function k_add(panel_test)
         end
         log("K frame bg=" .. layout_value(read(function() return r.probe_frame.bgcolor end))
             .. " content bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
+            .. " border=" .. layout_value(read(function() return r.probe_frame.border end))
             .. " margin=" .. layout_value(read(function() return r.probe_content.margin end)))
         local style = {}
         for _, key in ipairs({"image", "bgimage", "background", "border", "uv", "centeruv"}) do
@@ -1181,4 +1192,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v18 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")
+log("visual probe v19 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")

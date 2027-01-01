@@ -193,10 +193,10 @@ dimensions or callbacks. A closed or changed layout stops removal
 without accessing the owned label. Native rendering, sizing and
 cleanup still need live verification. Production Skynet is unchanged.
 
-## Eighteenth live test: measured K management grid
+## Nineteenth live test: borderless dark frame
 
 The user confirmed the amber test label appears directly below the
-native faction standings. V18 refines the grouped visual prototype:
+native faction standings. V19 refines the grouped visual prototype:
 
 ```text
 /targetprobe kpanel
@@ -223,10 +223,14 @@ expands the rows if their sizes remain equal; otherwise it retains
 compact widths. No hard-coded button sizes are used.
 
 The probe prefers a dedicated backgroundbox or flatframe constructor
-if exposed, otherwise it reports the themed frame fallback. The chat
-output includes the available background constructors, native and test
-button sizes, uniform grid status and background attribute shapes.
-Actual dark fill and equal sizing still need visual verification.
+if exposed, otherwise it reports the themed frame fallback. The v18 live capture verified uniform buttons of 165x28
+at the user's current display setting; the native button size was
+117x28. The frame color request was visible in readback but not
+rendered as a dark fill. V19 tests the native frame with border=NO
+and a darker background request, retaining the measured grid.
+Chat includes the available background and image-handle APIs,
+native and test button sizes, uniform grid status, border readback
+and background attribute shapes. The dark rendering remains unverified.
 
 This is a design experiment only. It checks the new group and all
 children before appending or destroying it. Missing constructors,

@@ -136,7 +136,7 @@ local function visual_environment()
         frame = function(opts)
             changed("frame")
             local w = widget("frame", nil, (table.unpack or unpack)(opts))
-            attrs[w].bgcolor = opts.bgcolor
+            attrs[w].bgcolor, attrs[w].border = opts.bgcolor, opts.border
             return w
         end,
         button = function(opts)
@@ -726,7 +726,8 @@ local panel_test = assert(column[3])
 assert(native(panel_test).kind == "vbox")
 assert(panel_test[1].title == " " and native(panel_test[2]).kind == "frame")
 local content = panel_test[2][1]
-assert(panel_test[2].bgcolor == "35 43 52" and content.bgcolor == "35 43 52")
+assert(panel_test[2].bgcolor == "24 32 40" and content.bgcolor == "24 32 40")
+assert(panel_test[2].border == "NO", "test borderless variant of native frame")
 assert(content[1].title == "SKYNET - test")
 assert(content.margin == "11x11", "padding derives from mock native heading height 20")
 assert(content[1].font == nil and content[1].fgcolor == "255 180 85")
@@ -881,7 +882,7 @@ attrs[menu].visible = "YES"
 timers[1].fn()
 panel_test = assert(column[3])
 assert(native(panel_test[2]).kind == "backgroundbox")
-assert(panel_test[2].bgcolor == "35 43 52")
+assert(panel_test[2].bgcolor == "24 32 40")
 assert(output():find("K background factory=backgroundbox",1,true))
 timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)

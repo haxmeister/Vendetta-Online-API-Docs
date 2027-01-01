@@ -525,3 +525,27 @@ factory, measured rasters and background style attribute shapes.
 Mocks exercise differing natural widths, the dedicated-background
 constructor path, and cleanup. Live sizing and background remain
 unverified. Production code is unchanged.
+
+## K v18 live result: aligned grid; themed background persists
+
+The supplied chat and visual captures confirmed stationbutton is
+available and the measured sizing produced all six buttons at
+165x28 pixels on the tested display, based on a native reference
+button of 117x28. The grid readback reported uniform=YES, and
+all rows aligned visually. The frame still used the game's skin.
+
+The available background candidates were frame only:
+backgroundbox, flatframe and stationframe were nil. Canvas and
+image were functions; imagergb and imagergba were nil. The frame
+reported the requested RGB background 35 43 52 and a three-byte
+border attribute; image, bgimage and background were nil. Thus
+passing bgcolor alone did not establish an independently drawn
+solid fill.
+
+V19 retains the successful measured grid and requests border=NO
+on the owned frame with a visibly darker background color
+(24 32 40). It reports actual border readback and the types of
+native image/handle APIs for future color-background research.
+It does not create or load any texture. Mock tests pass; the
+borderless frame appearance and dark fill require a live capture.
+No production Skynet changes were made.
