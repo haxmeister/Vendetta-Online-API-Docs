@@ -99,7 +99,7 @@ external UI libraries, fixed font sizes, or production code changes
 are involved. The mock tests cannot verify glyph rendering on VO
 or mobile.
 
-## Ninth live test: grouped text display
+## Tenth live test: grouped text display with separator
 
 The diamond character did not render in the game. The plain ASCII
 SKYNET wordmark is the accepted branding. Keep the production standing
@@ -112,9 +112,10 @@ Select a target in space and run:
 /targetprobe typography
 ```
 
-The new command appends a single owned native vbox containing three
-example labels: amber SKYNET, green Standing: Ally, and pale
-Warranty: 02:34:00. These are fixed demonstration values, not data
+The command appends a single owned native vbox containing a blank
+spacer line, amber SKYNET, green Standing: Ally, and pale
+Warranty: 02:34:00. The spacer uses the same native font as the
+text, so no fixed pixel height is needed. These are fixed demonstration values, not data
 about the selected target. Every label uses the current target font;
 the box has no fixed dimensions. The original five native HUD rows
 are not edited.

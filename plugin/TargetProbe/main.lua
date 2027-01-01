@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (ninth live test).
+-- Standalone VO target UI research probe (tenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -379,8 +379,9 @@ local function remove_row()
     outcome("Test label removed; five native rows verified")
 end
 
--- Construct one plugin-owned container off the HUD. Its three labels
--- have example text only and use the same font as the native ship row.
+-- Construct one plugin-owned container off the HUD. A blank line
+-- separates it from the native rows. All four labels use the same
+-- font as the native ship row; the data values are examples only.
 local function create_group(r, font)
     local api = r.api
     if type(read(function() return api.vbox end)) ~= "function" then
@@ -395,6 +396,7 @@ local function create_group(r, font)
         end
     end
     local examples = {
+        {" ", "195 213 220"},
         {"SKYNET", "255 180 85"},
         {"Standing: Ally", "116 222 134"},
         {"Warranty: 02:34:00", "195 213 220"},
@@ -421,7 +423,7 @@ local function create_group(r, font)
         children[#children + 1] = w
     end
     local w = read(function()
-        return api.vbox({children[1], children[2], children[3],
+        return api.vbox({children[1], children[2], children[3], children[4],
             expand = "HORIZONTAL", gap = 0, margin = "0x0"})
     end)
     local ok, p
@@ -437,7 +439,7 @@ local function create_group(r, font)
         outcome("Group children not verified; reload interface")
         return
     end
-    log("Three owned labels verified inside test group; example data only")
+    log("Four owned labels verified inside test group; example data only")
     return w
 end
 
@@ -536,4 +538,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v9 loaded; /targetprobe [snapshot|add|brand|plain|layout|remove|status|hide|show|typography]")
+log("visual probe v10 loaded; /targetprobe [snapshot|add|brand|plain|layout|remove|status|hide|show|typography]")

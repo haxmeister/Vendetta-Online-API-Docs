@@ -358,7 +358,7 @@ for _, variant in ipairs({{"brand", "◈ SKYNET"}, {"plain", "SKYNET"}}) do
     assert(invalid_calls == 0)
 end
 
--- One composite row: three differently colored labels, same native font.
+-- One composite row: a blank native-font spacer and three colored labels.
 lines, command = {}, nil
 env, panel, rows, frame, changes = visual_environment()
 attrs[env.HUD.targetshiptype].font = "18.731707317073"
@@ -366,7 +366,7 @@ install(env)
 run("layout")
 local group = assert(panel[6])
 assert(native(group).kind == "vbox")
-local expected = {{"SKYNET", "255 180 85"}, {"Standing: Ally", "116 222 134"},
+local expected = {{" ", "195 213 220"}, {"SKYNET", "255 180 85"}, {"Standing: Ally", "116 222 134"},
     {"Warranty: 02:34:00", "195 213 220"}}
 local children = {}
 for i, item in ipairs(expected) do
@@ -376,17 +376,17 @@ for i, item in ipairs(expected) do
     assert(w.font == env.HUD.targetshiptype.font)
     assert(native(w).parent == group)
 end
-assert(table.concat(changes,",") == "label,label,label,vbox,append,map,refresh")
-assert(not panel[7] and not group[4])
+assert(table.concat(changes,",") == "label,label,label,label,vbox,append,map,refresh")
+assert(not panel[7] and not group[5])
 check_rows(panel, rows)
 run("layout")
-assert(panel[6] == group and #changes == 7)
+assert(panel[6] == group and #changes == 8)
 run("hide")
 assert(group.visible == "NO")
 run("show")
 assert(group.visible == "YES")
 run("typography")
-assert(output():find("Probe row 3: font=18.731707317073", 1, true))
+assert(output():find("Probe row 4: font=18.731707317073", 1, true))
 run("remove")
 assert(not panel[6] and attrs[group].destroyed)
 for _, w in ipairs(children) do assert(attrs[w].destroyed) end

@@ -299,3 +299,15 @@ The mock covers the grouped label properties, original row integrity,
 missing constructor, invalid child relations, map failure, visibility,
 and both indexed and native-only attachment. Acceptance in the
 actual game still requires checking rendering and group removal.
+
+## Native target branding: separator probe v10
+
+The user reports that the v9 grouped display rendered nicely and
+requested more space between the game rows and Skynet. V10 adds a
+single blank label as the first child of the owned group. Its font
+matches the current native target font; there is no fixed spacer
+size or change to the native panel. The same group membership and
+lifecycle checks now account for all four children.
+
+Actual spacing, including whether VO preserves the whitespace
+label's natural height, and group removal still need live verification.
