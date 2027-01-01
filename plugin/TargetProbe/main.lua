@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (fifteenth live test).
+-- Standalone VO target UI research probe (sixteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -830,9 +830,31 @@ local function k_font(w)
     return explicit and font or nil, numeric, explicit
 end
 
+-- Compare style attributes without printing native texture names
+-- or extracting assets. The stock stationtoggle factory worked for
+-- chat; stationbutton is the analogous candidate for native buttons.
+local function k_button_style(name, w)
+    log("K " .. name .. " font=" .. font_value(w, "font")
+        .. " fg=" .. layout_value(read(function() return w.fgcolor end))
+        .. " bg=" .. layout_value(read(function() return w.bgcolor end))
+        .. " expand=" .. layout_value(read(function() return w.expand end))
+        .. " raster=" .. layout_value(read(function() return w.rastersize end)))
+    local values = {}
+    for _, key in ipairs({"image", "impress", "iminactive", "immouseover", "uv", "centeruv"}) do
+        values[#values+1] = key .. "=" .. shape(read(function() return w[key] end))
+    end
+    log("K " .. name .. " style: " .. table.concat(values, " "))
+end
+
 local function k_make_panel(r, font)
     local api = r.api
-    for _, name in ipairs({"button", "hbox", "vbox"}) do
+    local factory = type(read(function() return api.stationbutton end)) == "function"
+        and "stationbutton" or "button"
+    -- Use the game's own higher-level constructor if exposed, not a
+    -- copied texture or a hand-drawn imitation of a native button.
+    log("K button factory=" .. factory .. "; stationbutton="
+        .. type(read(function() return api.stationbutton end)))
+    for _, name in ipairs({factory, "hbox", "vbox"}) do
         if type(read(function() return api[name] end)) ~= "function" then
             log("K panel: native " .. name .. " constructor unavailable; nothing changed")
             return
@@ -851,14 +873,14 @@ local function k_make_panel(r, font)
             if ok and p == nil and k_tree_valid(api, node) then call(api.Destroy, node.handle) end
         end
     end
-    local function make(class, opts, children)
+    local function make(class, opts, children, constructor)
         for i, child in ipairs(children or {}) do
             if not roots[child] then return end
             local ok, p = pcall(api.GetParent, child.handle)
             if not ok or p ~= nil or not k_tree_valid(api, child) then return end
             opts[i] = child.handle
         end
-        local w = read(function() return api[class](opts) end)
+        local w = read(function() return api[constructor or class](opts) end)
         if not kind(api, w, class) or created[w] then return end
         local ok, p = pcall(api.GetParent, w)
         if not ok or p ~= nil then return end
@@ -874,17 +896,23 @@ local function k_make_panel(r, font)
             font = font, expand = "HORIZONTAL"})
     end
     local function button(title)
-        return make("button", {title = title, font = button_font, expand = "HORIZONTAL",
+        return make("button", {title = title, font = button_font, expand = "NO",
             action = function()
                 log("K test button clicked: " .. title .. " (no game or server action)")
                 return read(function() return api.DEFAULT end)
-            end})
+            end}, nil, factory)
     end
     local function pair(a, b)
         local left = button(a)
         local right = left and button(b)
         if not right then return end
-        return make("hbox", {expand = "HORIZONTAL", gap = gap}, {left, right})
+        local children = {left, right}
+        if type(read(function() return api.fill end)) == "function" then
+            local fill = make("fill", {})
+            if not fill then return end
+            children[3] = fill
+        end
+        return make("hbox", {expand = "HORIZONTAL", gap = gap}, children)
     end
     local children = {}
     local function add(node)
@@ -897,6 +925,7 @@ local function k_make_panel(r, font)
         or not add(label("Standing: Ally", "116 222 134"))
         or not add(pair("Ally", "Neutral"))
         or not add(pair("KOS", "Clear"))
+        or not add(label(" ", "195 213 220"))
         or not add(label("Warranty: 02:34:00", "195 213 220"))
         or not add(pair("Grant...", "Revoke")) then
         discard()
@@ -910,6 +939,7 @@ local function k_make_panel(r, font)
         return
     end
     r.tree = root
+    r.probe_button = children[4].children[1].handle
     return root.handle
 end
 
@@ -974,6 +1004,10 @@ local function k_add(panel_test)
         .. " face=" .. font_value(reference, "fontface")
         .. " size=" .. font_value(reference, "fontsize")
         .. " raster=" .. layout_value(read(function() return reference.rastersize end)))
+    if panel_test then
+        k_button_style("native button", r.native_button)
+        k_button_style("test button", r.probe_button)
+    end
     local seconds = panel_test and 30 or 20
     if not k_schedule(seconds*1000, k_remove) then
         log("K automatic removal timer unavailable; removing now")
@@ -1027,4 +1061,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v15 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")
+log("visual probe v16 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")

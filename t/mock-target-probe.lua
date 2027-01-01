@@ -715,14 +715,16 @@ local panel_test = assert(column[3])
 assert(native(panel_test).kind == "vbox")
 assert(panel_test[1].title == " " and panel_test[2].title == "SKYNET - test")
 assert(panel_test[2].font == nil and panel_test[2].fgcolor == "255 180 85")
-assert(panel_test[3].title == "Standing: Ally" and panel_test[6].title == "Warranty: 02:34:00")
+assert(panel_test[3].title == "Standing: Ally" and panel_test[6].title == " "
+    and panel_test[7].title == "Warranty: 02:34:00")
 local actions = {{"Ally","Neutral"}, {"KOS","Clear"}, {"Grant...","Revoke"}}
-for j, index in ipairs({4,5,7}) do
+for j, index in ipairs({4,5,8}) do
     local row = panel_test[index]
     assert(native(row).kind == "hbox")
     for k, title in ipairs(actions[j]) do
         local b = row[k]
-        assert(b.title == title and b.font == "Button-Font" and type(b.action) == "function")
+        assert(b.title == title and b.font == "Button-Font" and b.expand == "NO"
+            and type(b.action) == "function")
         local n = #changes
         b.action()
         assert(#changes == n and output():find("K test button clicked: " .. title, 1, true))
@@ -769,6 +771,33 @@ timers[1].fn()
 assert(not column[3] and column[1] == heading and column[2] == factions)
 assert(output():find("K map/refresh failed", 1, true))
 assert(output():find("K test panel removed", 1, true) and invalid_calls == 0)
+
+-- Prefer the game's stationbutton constructor; it still returns a
+-- native button. Optional native fills keep the buttons left aligned.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+local factory_calls = 0
+e.iup.stationbutton = function(opts)
+    factory_calls = factory_calls + 1
+    local w = widget("button", opts.title)
+    attrs[w].action, attrs[w].font, attrs[w].expand = opts.action, opts.font, opts.expand
+    attrs[w].fgcolor = "100 220 255"
+    return w
+end
+e.iup.button = function() error("generic constructor should not be used") end
+e.iup.fill = function() return widget("fill", nil) end
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+panel_test = assert(column[3])
+assert(factory_calls == 6 and output():find("K button factory=stationbutton", 1, true))
+assert(native(panel_test[4][3]).kind == "fill")
+assert(panel_test[4][1].expand == "NO")
+assert(output():find("K native button style:", 1, true))
+assert(output():find("K test button style:", 1, true))
+timers[2].fn()
+assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
 
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])

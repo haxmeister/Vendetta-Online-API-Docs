@@ -463,3 +463,23 @@ appearance, click dispatch, scaling and group removal remain to be
 verified live. The mock tests exercise all six click callbacks, the
 owned group, missing/failed constructors and mapping rollback.
 No production Skynet changes are made.
+
+## K v15 live controls and v16 style investigation
+
+The supplied v15 screenshot confirmed that the complete section and
+six buttons appear in the desired right-side column. However, the
+generic IUP buttons have a gray raised surface and white text, unlike
+VO's blue native interaction controls. They also stretch across the
+column. The screenshot establishes appearance, not click or removal
+behavior.
+
+The native chat investigation used iup.stationtoggle. V16 tries the
+analogous iup.stationbutton constructor if it is exposed; otherwise
+it reports the generic fallback. It uses natural-width buttons and
+optional native fills to align them left, and adds a native-font
+spacer before the warranty section. Style diagnostics compare font,
+color, geometry and image-related attribute types only. No texture
+names, textures, or native button assets are extracted or copied.
+The mock verifies constructor selection, native fills, and cleanup;
+the factory's actual availability, matching style, and responsive
+appearance need live verification. Production remains unchanged.
