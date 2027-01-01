@@ -454,6 +454,76 @@ assert(output():find("five native rows verified", 1, true))
 check_rows(panel, rows)
 assert(invalid_calls == 0)
 
+-- K investigation: compare an immediate read to a one-shot timer
+-- after a simulated modal dialog becomes visible. No widget edits,
+-- native button actions, or unknown userdata inspection.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+local k_label = widget("label", "Private Pilot")
+local k_button = widget("button", "Interact with Private Pilot")
+attrs[k_button].active = "YES"
+local invoked = 0
+attrs[k_button].action = function() invoked = invoked + 1 end
+local k_pda = widget("vbox", nil, widget("hbox", nil, k_label))
+local k_dialog = widget("dialog", "Private Pilot", widget("vbox", nil, k_pda, k_button))
+attrs[k_dialog].visible = "NO"
+local focused
+env.PDATargetInfo = k_pda
+env.CharInfoMenu = {}
+env._G = {PDATargetInfo = k_pda, CharInfoMenu = env.CharInfoMenu}
+env.iup.GetFocus = function() return focused end
+local timers = {}
+env.Timer = function()
+    local t = {}
+    function t:SetTimeout(ms, fn) self.ms, self.fn = ms, fn end
+    function t:Kill() self.killed = true end
+    timers[#timers+1] = t
+    return t
+end
+install(env)
+run("k")
+assert(output():find("BEGIN K snapshot (immediate)", 1, true))
+assert(output():find("CharInfoMenu=table", 1, true))
+assert(output():find("PDATargetInfo=userdata", 1, true))
+assert(output():find("K PDA ancestry:", 1, true))
+assert(output():find("target-match", 1, true))
+assert(not output():find("Private Pilot", 1, true))
+assert(#changes == 0 and invoked == 0 and invalid_calls == 0)
+run("kafter")
+assert(timers[1].ms == 6000 and output():find("Open K now", 1, true))
+run("kafter")
+assert(timers[1].killed and timers[2].ms == 6000)
+local old_output = output()
+timers[1].fn()
+assert(output() == old_output, "stale timer must not capture")
+attrs[k_dialog].visible = "YES"
+focused = k_button
+timers[2].fn()
+out = output()
+assert(out:find("BEGIN K snapshot (delayed)", 1, true))
+assert(out:find("FocusDialog/1/2", 1, true))
+assert(out:find("active=YES action=function", 1, true))
+assert(out:find("END K snapshot (delayed)", 1, true))
+assert(not out:find("Private Pilot", 1, true))
+assert(#changes == 0 and invoked == 0 and invalid_calls == 0)
+old_output = output()
+timers[2].fn()
+assert(output() == old_output, "timer must be one-shot")
+
+-- Missing focus/global enumeration and timers are benign. The known
+-- direct PDATargetInfo anchor can still be inspected.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+env.PDATargetInfo = k_pda
+env._G = false
+install(env)
+run("k")
+assert(output():find("PDATargetInfo=userdata", 1, true))
+assert(output():find("GetFocus=nil", 1, true))
+run("kafter")
+assert(output():find("K timer unavailable", 1, true))
+assert(#changes == 0 and invoked == 0 and invalid_calls == 0)
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()

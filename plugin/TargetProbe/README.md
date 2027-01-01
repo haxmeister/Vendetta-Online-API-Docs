@@ -134,6 +134,34 @@ Restore the production standing preference after removing the probe.
 The mock tests verify the lifecycle but do not establish actual VO
 vbox rendering or device scaling.
 
+## Eleventh live test: K target interaction window (read-only)
+
+The branded production flight HUD is now confirmed working. Leave
+Skynet enabled; this separate test does not append or modify any UI.
+Select a target and leave the K window closed, then run:
+
+```text
+/targetprobe k
+/targetprobe kafter
+```
+
+Immediately after the second command, press K normally. Leave the
+window open for at least six seconds, then close it. The second
+capture uses one local timer so the window can remain open even
+if it blocks command entry. Capture the chat output between the
+BEGIN and END K snapshot messages (both captures) and, if possible,
+a screenshot of the open K window.
+
+The probe reads candidate global names and Lua types, the previously
+verified PDATargetInfo ancestry and child tree, and focus ancestry
+if VO exposes the native focus getter. The delayed capture can
+inspect a verified dialog tree. Native titles are summarized rather
+than printed; button action types are read, never invoked. The
+probe does not invoke interface factories, change the K binding,
+alter native callbacks, or request player stats. Unknown globals
+are not passed to IUP; traversals and candidate inventories are
+bounded.
+
 ## Read-only snapshot
 
 ```text

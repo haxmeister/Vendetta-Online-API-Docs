@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (tenth live test).
+-- Standalone VO target UI research probe (eleventh live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -519,6 +519,185 @@ local function add_row(title, color, group)
     outcome("Test label appended; five native rows unchanged")
 end
 
+-- Read-only K-window investigation. Candidate global names are only
+-- inventoried by Lua type. Never pass an unknown global userdata to IUP.
+-- Only the proven PDATargetInfo handle and IUP-returned focus/parents/
+-- children are followed. Titles are summarized, not printed.
+local function k_snapshot(mode)
+    log("BEGIN K snapshot (" .. mode .. ")")
+    local api = read(function() return iup end)
+    local target = read(function() return GetTargetInfo() end)
+    if type(target) ~= "string" then target = nil end
+    local get_type = read(function() return api.GetType end)
+    local get_parent = read(function() return api.GetParent end)
+    local get_focus = read(function() return api.GetFocus end)
+    log("K read API: GetType=" .. type(get_type) .. " GetParent=" .. type(get_parent)
+        .. " GetFocus=" .. type(get_focus))
+    local candidates = {}
+    -- The strict plugin environment may not expose _G at all.
+    local known = {
+        PDATargetInfo = function() return PDATargetInfo end,
+        TargetInfo = function() return TargetInfo end,
+        TargetInfoDialog = function() return TargetInfoDialog end,
+        TargetInfoMenu = function() return TargetInfoMenu end,
+        CharInfoDialog = function() return CharInfoDialog end,
+        CharInfoMenu = function() return CharInfoMenu end,
+        CharInfo = function() return CharInfo end,
+        PlayerInfoDialog = function() return PlayerInfoDialog end,
+        PlayerInfoMenu = function() return PlayerInfoMenu end,
+        CharacterInfoDialog = function() return CharacterInfoDialog end,
+        CharacterInfoMenu = function() return CharacterInfoMenu end,
+        KeyInfoDialog = function() return KeyInfoDialog end,
+    }
+    for name, getter in pairs(known) do
+        local value = read(getter)
+        if value ~= nil then candidates[name] = type(value) end
+    end
+    local function inventory(t, prefix)
+        if type(t) ~= "table" then return "unavailable" end
+        local count, found = 0, 0
+        local ok = pcall(function()
+            for key, value in pairs(t) do
+                count = count + 1
+                if count > 2048 or found >= 32 then break end
+                if (type(value) == "table" or type(value) == "userdata")
+                    and type(key) == "string" and #key <= 64 and key:match("^[%w_]+$") then
+                    local name = key:lower():gsub("_", "")
+                    if name:find("target", 1, true) or name:find("charinfo", 1, true)
+                        or name:find("playerinfo", 1, true) or name:find("characterinfo", 1, true)
+                        or name:find("interaction", 1, true) or name:find("keyinfo", 1, true)
+                        or name:find("infodialog", 1, true) or name:find("infomenu", 1, true) then
+                        candidates[prefix .. key] = type(value)
+                        found = found + 1
+                    end
+                end
+            end
+        end)
+        return ok and (count > 2048 or found >= 32) and "limited" or ok and "ok" or "blocked"
+    end
+    local global_result = inventory(read(function() return _G end), "")
+    local hud_result = inventory(read(function() return HUD end), "HUD.")
+    local names = {}
+    for name, _ in pairs(candidates) do names[#names+1] = name end
+    table.sort(names)
+    local row = {}
+    for i, name in ipairs(names) do
+        row[#row+1] = name .. "=" .. candidates[name]
+        if #row == 4 or i == #names then
+            log("K candidates: " .. table.concat(row, " "))
+            row = {}
+        end
+    end
+    log("K candidate inventory: globals=" .. global_result .. "; HUD=" .. hud_result)
+    if type(get_type) ~= "function" or type(get_parent) ~= "function" then
+        log("END K snapshot; missing read API")
+        return
+    end
+    local nodes, max_nodes = {}, 80
+    local function record(w)
+        if type(w) ~= "userdata" then return end
+        for _, n in ipairs(nodes) do if n.w == w then return n end end
+        if #nodes >= max_nodes then return end
+        local k = read(function() return get_type(w) end)
+        if type(k) ~= "string" or not k:match("^[%w_]+$") or #k > 32 then return end
+        local n = {w = w, kind = k, id = #nodes+1}
+        nodes[#nodes+1] = n
+        return n
+    end
+    local function tag(n) return "#" .. n.id .. "(" .. n.kind .. ")" end
+    local function chain(name, w)
+        local n, visited, tags, root, dialog = record(w), {}, {}, nil, nil
+        for _ = 1, 8 do
+            if not n or visited[n.id] then break end
+            visited[n.id], root = true, n
+            tags[#tags+1] = tag(n) .. ":" .. layout_value(read(function() return n.w.visible end))
+            if n.kind == "dialog" then dialog = n; break end
+            n = record(read(function() return get_parent(n.w) end))
+        end
+        log(name .. ": " .. (#tags > 0 and table.concat(tags, " > ") or "no verified handle (" .. type(w) .. ")"))
+        return dialog or root
+    end
+    local pda_handle = read(function() return PDATargetInfo end)
+    local pda = record(pda_handle)
+    -- PDATargetInfo has previously been verified to be a vbox.
+    local pda_root = chain("K PDA ancestry", pda_handle)
+    local focus
+    if type(get_focus) == "function" then focus = read(get_focus) end
+    local focus_root = chain("K focus ancestry", focus)
+    local containers = {dialog = true, vbox = true, hbox = true, zbox = true,
+        frame = true, tabs = true, scrollbox = true, split = true, sbox = true,
+        cbox = true, gridbox = true, radio = true}
+    local function walk(name, root, limit)
+        if not root then return end
+        local queue, seen, cursor = {{n = root, path = name, depth = 0}}, {[root.id] = true}, 1
+        while cursor <= #queue and cursor <= limit do
+            local item = queue[cursor]
+            local n, w = item.n, item.n.w
+            local title = shape(read(function() return w.title end), target)
+            local extra = ""
+            if n.kind == "button" or n.kind == "toggle" then
+                extra = " active=" .. layout_value(read(function() return w.active end))
+                    .. " action=" .. type(read(function() return w.action end))
+            end
+            log(item.path .. " " .. tag(n) .. " vis=" .. layout_value(read(function() return w.visible end))
+                .. " raster=" .. layout_value(read(function() return w.rastersize end))
+                .. " title=" .. title .. extra)
+            if item.depth < 4 and containers[n.kind] then
+                for j = 1, 12 do
+                    if #queue >= limit then break end
+                    local c = record(read(function() return w[j] end))
+                    if not c then break end
+                    if not seen[c.id] and read(function() return get_parent(c.w) end) == w then
+                        seen[c.id] = true
+                        queue[#queue+1] = {n = c, path = item.path .. "/" .. j, depth = item.depth+1}
+                    end
+                end
+            end
+            cursor = cursor + 1
+        end
+        if #queue == limit then log(name .. " tree limit=" .. limit) end
+    end
+    if pda then walk("PDA", pda, 18) end
+    -- Compare the focus chain after opening K. Only traverse a verified
+    -- dialog root, never a generic unrelated global or the entire HUD.
+    if mode == "delayed" then
+        if focus_root and focus_root.kind == "dialog" then
+            walk("FocusDialog", focus_root, 24)
+        elseif pda_root and pda_root.kind == "dialog" then
+            walk("PDADialog", pda_root, 24)
+        end
+    end
+    log("END K snapshot (" .. mode .. "); " .. #nodes .. " verified widgets")
+end
+
+local k_timer, k_generation = nil, 0
+local function k_after()
+    -- One explicit timer only. Do not open the dialog, send a command,
+    -- bind keys, subscribe to native UI callbacks, or edit any widget.
+    k_generation = k_generation + 1
+    local generation = k_generation
+    local previous = k_timer
+    k_timer = nil
+    if previous then pcall(function() previous:Kill() end) end
+    local timer = read(function() return Timer() end)
+    if not timer then log("K timer unavailable; try /targetprobe k while the window is open"); return end
+    k_timer = timer
+    local ok, result = pcall(function()
+        return timer:SetTimeout(6000, function()
+            if k_generation ~= generation or k_timer ~= timer then return end
+            k_timer = nil
+            if not pcall(k_snapshot, "delayed") then log("K snapshot stopped by unexpected error") end
+        end)
+    end)
+    if not ok or result == false then
+        k_timer = nil
+        pcall(function() timer:Kill() end)
+        log("K timer could not be armed")
+        return
+    end
+    log("Open K now and leave it open for at least 6 seconds")
+end
+
 RegisterUserCommand("targetprobe", function(_, args)
     local action = args and args[1]
     local fn = snapshot
@@ -526,16 +705,18 @@ RegisterUserCommand("targetprobe", function(_, args)
     elseif action == "brand" then fn = function() add_row("◈ SKYNET", "255 180 85") end
     elseif action == "plain" then fn = function() add_row("SKYNET", "255 180 85") end
     elseif action == "layout" then fn = function() add_row(nil, nil, true) end
+    elseif action == "k" then fn = function() k_snapshot("immediate") end
+    elseif action == "kafter" then fn = k_after
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
     elseif action == "typography" then fn = typography
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|remove|status|hide|show|typography]")
+        log("Usage: /targetprobe [snapshot|add|brand|plain|layout|k|kafter|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v10 loaded; /targetprobe [snapshot|add|brand|plain|layout|remove|status|hide|show|typography]")
+log("visual probe v11 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|remove|status|hide|show|typography]")

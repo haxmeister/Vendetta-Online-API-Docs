@@ -328,3 +328,27 @@ one-second local countdown are unchanged.
 All five local client test suites pass. The updated production group,
 live warranty transitions, removal, and mobile rendering still need
 verification in VO. No server changes were required.
+
+## K target interaction window: read-only probe v11
+
+The user confirmed that the branded production flight HUD works in
+game. They agreed to study the distinct K window next. The historical
+Racecar CHARINFOMENU_TOGGLE event and CreateTargetInfo function are
+leads only; neither establishes which dialog K opens in the current
+client. RequestTargetStats is not called.
+
+The probe captures an immediate snapshot of the closed UI and a
+one-shot delayed snapshot six seconds after a command, allowing
+the user to press K and keep the window open during observation.
+It catalogs target/character-info-related candidate names and Lua
+types, follows the known PDATargetInfo root and parent chain, and
+reads IUP focus ancestry if GetFocus is available. It follows only
+verified native handles; the delayed snapshot traverses a bounded
+verified dialog tree. Titles are summarized by shape and target
+match; action callbacks are not invoked. No native widget, event
+handler, key binding, production code, or server data is changed.
+
+Mock tests cover the two snapshots, dialog focus and button action
+type, missing APIs, timer cancellation and one-shot execution,
+privacy of target titles, and the absence of widget edits. The
+current K window hierarchy is still unknown until a live capture.
