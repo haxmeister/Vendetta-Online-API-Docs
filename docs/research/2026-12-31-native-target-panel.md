@@ -673,3 +673,27 @@ unverified structure is not appended. All test buttons remain
 nonfunctional except for test logging. Mock tests pass. Native
 rendering, signature and ownership still require a live test.
 Production remains unchanged.
+
+## K v24 live result: native styled background works
+
+The user's v24 screenshot shows the complete test group on a
+distinct dark native subframe, with the amber heading, standing
+and warranty labels, and all six native buttons visibly aligned.
+The stationsubsubframebg factory therefore provides the desired
+native background using the ordinary Lua constructor path and
+without custom images, canvases, or background/border overrides.
+
+Use this wrapper as the visual candidate for the production K
+integration, retaining the spaced heading and measured equal-width
+button grid. There is no need to identify the precise faction row
+factory merely to obtain a background. The screenshot confirms
+appearance at the tested display setting only; the diagnostic
+readback, timed removal, and behavior at other display scales were
+not supplied for this run.
+
+The next phase should verify the identity of the character shown
+by the open native dialog independently of the live radar target,
+then bind the existing local standings cache and permission-checked
+Skynet actions to the owned controls. Do not infer that a screenshot
+of test data establishes actual target identity or working actions.
+Production remains unchanged.

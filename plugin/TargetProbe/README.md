@@ -322,8 +322,9 @@ Capture the panel and the K native styled factory chat line.
 Leave K open for thirty seconds after the panel appears to verify
 removal. Mock tests cover factory availability, no style overrides,
 unexpected structure refusal, aligned buttons and cleanup.
-The live wrapper rendering and signature remain unverified;
-production is unchanged.
+The v24 live screenshot confirms the native dark background and
+aligned buttons. The exact diagnostic readback, cleanup and smaller
+display behavior were not supplied for this test. Production is unchanged.
 
 ## Read-only snapshot
 
