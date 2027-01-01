@@ -267,6 +267,33 @@ button sizes and owned-tree removal even without a frame factory.
 Live drawing is unverified: reading back a color does not prove
 that a layout container paints the color. Production is unchanged.
 
+## Twenty-second live test: plain canvas background
+
+V21 kept the grid aligned but the screenshot showed no distinct
+dark vbox surface. Standard IUP documents vbox as a layout-only
+container and canvas as an element with a paintable background.
+
+With K closed, run:
+
+```text
+/targetprobe kcanvas
+```
+
+Open K immediately and leave it open. The unframed test panel
+includes two small native canvas strips underneath its controls.
+The left requests RGB 24 32 40, and the right requests 75 100 125.
+Neither uses images, a custom drawing callback, or fixed
+coordinates. The strip height derives from the current native
+heading or button height. If the two colors visibly differ,
+the client has a native way to paint a solid color; this does
+not yet show that it can be used behind the controls.
+
+Capture the panel and the K canvas chat lines. Leave K open
+for thirty seconds after it appears to verify cleanup. If the
+window has closed or changed, reload rather than forcing removal.
+The kvbox and kpanel commands are unchanged. No production
+Skynet code is changed.
+
 ## Read-only snapshot
 
 ```text

@@ -914,6 +914,50 @@ assert(column[1] == heading and column[2] == factions)
 timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and attrs[content].destroyed and invalid_calls == 0)
 
+-- A missing canvas is a read-only failure; the plain vbox
+-- remains separately available.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.canvas = nil
+install(e)
+run("kcanvas")
+attrs[menu].visible = "YES"
+timers[1].fn()
+assert(not column[3] and #changes == 0)
+assert(output():find("K canvas constructor unavailable", 1, true))
+
+-- Test two original solid-color native canvas controls, no callbacks
+-- or images and no changes to the native layout.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.frame = nil
+e.iup.image = function() error("image not needed") end
+attrs[heading].rastersize = "300x20"
+e.iup.canvas = function(opts)
+    assert(opts.action == nil and opts.image == nil and opts.border == "NO"
+        and opts.scrollbar == "NO" and opts.expand == "HORIZONTAL")
+    local w = widget("canvas", nil)
+    attrs[w].bgcolor, attrs[w].border, attrs[w].rastersize = opts.bgcolor, opts.border, opts.rastersize
+    return w
+end
+install(e)
+run("kcanvas")
+attrs[menu].visible = "YES"
+timers[1].fn()
+panel_test = assert(column[3])
+content = panel_test[2]
+local strip_row = content[9]
+assert(content[8].title == "Background test:" and native(strip_row).kind == "hbox")
+assert(native(strip_row[1]).kind == "canvas" and native(strip_row[2]).kind == "canvas")
+assert(strip_row[1].bgcolor == "24 32 40" and strip_row[2].bgcolor == "75 100 125")
+assert(strip_row[1].rastersize == "20x20" and strip_row[2].rastersize == "20x20")
+assert(output():find("K canvas 1 bg=24 32 40", 1, true))
+assert(output():find("K canvas 2 bg=75 100 125", 1, true))
+assert(output():find("K grid uniform=YES", 1, true))
+local first_strip = strip_row[1]
+timers[2].fn()
+assert(not column[3] and attrs[panel_test].destroyed and attrs[first_strip].destroyed and invalid_calls == 0)
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()

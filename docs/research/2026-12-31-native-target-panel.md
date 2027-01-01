@@ -600,3 +600,27 @@ The new test isolates that question. Mock coverage confirms the
 unframed tree, equal button sizes and safe removal without a
 frame or image constructor. Native rendering remains unverified.
 No production changes were made.
+
+## K v21 live result and v22 canvas test
+
+The v21 screenshot confirmed the unframed vbox retained the even
+button grid and padding. It showed no distinctly darker background.
+No chat readback was provided for this run, so this describes the
+visible result only.
+
+Upstream IUP documents [vbox](https://iup.sourceforge.net/en/elem/iupvbox.html)
+as a layout-only container without its own native representation.
+The historical [IUP 2.6 canvas documentation](https://documentation.help/IUP2.6/iupcanvas.html)
+describes painting its BGCOLOR when no ACTION redraw callback is
+defined. VO's prior inventory confirmed the canvas constructor
+exists; its actual painting behavior remains unverified.
+
+V22 adds kcanvas, an unframed vbox with two small canvas controls
+below the existing buttons (dark 24 32 40 and slate 75 100 125).
+No images or custom drawing are used. The canvas height derives
+from the current native heading raster or button raster; the
+canvases expand horizontally. Nothing is layered behind the
+controls yet. The separate strips test color rendering before
+any investigation of layering. Mock tests verify the new tree,
+its colors, computed dimensions, missing constructor refusal and
+owned-tree removal. Production code remains unchanged.
