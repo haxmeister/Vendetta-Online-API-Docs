@@ -454,25 +454,34 @@ assert(output():find("five native rows verified", 1, true))
 check_rows(panel, rows)
 assert(invalid_calls == 0)
 
--- K investigation: compare an immediate read to a one-shot timer
--- after a simulated modal dialog becomes visible. No widget edits,
--- native button actions, or unknown userdata inspection.
+-- K investigation: the discovered CharInfoMenu is a separate dialog.
+-- Verify its tree with static native captions, no private target title,
+-- no widget mutation, and a one-shot delayed capture.
 lines, command = {}, nil
 env, panel, rows, frame, changes = visual_environment()
 local k_label = widget("label", "Private Pilot")
-local k_button = widget("button", "Interact with Private Pilot")
+local faction_heading = widget("label", "Faction Standings:")
+local k_button = widget("button", "Close")
 attrs[k_button].active = "YES"
 local invoked = 0
 attrs[k_button].action = function() invoked = invoked + 1 end
-local k_pda = widget("vbox", nil, widget("hbox", nil, k_label))
-local k_dialog = widget("dialog", "Private Pilot", widget("vbox", nil, k_pda, k_button))
+local k_column = widget("vbox", nil, faction_heading, widget("label", "Private standings"))
+local k_dialog = widget("dialog", "Private Pilot", widget("vbox", nil,
+    widget("hbox", nil, k_label, k_column), k_button))
+local k_pda = widget("vbox", nil, widget("label", "Private Pilot"))
+local pda_dialog = widget("dialog", nil, k_pda)
 attrs[k_dialog].visible = "NO"
+attrs[pda_dialog].visible = "NO"
 local focused
 env.PDATargetInfo = k_pda
-env.CharInfoMenu = {}
-env._G = {PDATargetInfo = k_pda, CharInfoMenu = env.CharInfoMenu}
+env.CharInfoMenu = k_dialog
+env._G = false
 env.iup.GetFocus = function() return focused end
-local timers = {}
+local timers, unload = {}, nil
+env.RegisterEvent = function(obj, event)
+    assert(event == "UNLOAD_INTERFACE")
+    unload = function() obj:UNLOAD_INTERFACE() end
+end
 env.Timer = function()
     local t = {}
     function t:SetTimeout(ms, fn) self.ms, self.fn = ms, fn end
@@ -482,11 +491,11 @@ env.Timer = function()
 end
 install(env)
 run("k")
-assert(output():find("BEGIN K snapshot (immediate)", 1, true))
-assert(output():find("CharInfoMenu=table", 1, true))
+assert(output():find("BEGIN K snapshot (immediate) v12", 1, true))
+assert(output():find("CharInfoMenu=userdata", 1, true))
 assert(output():find("PDATargetInfo=userdata", 1, true))
-assert(output():find("K PDA ancestry:", 1, true))
-assert(output():find("target-match", 1, true))
+assert(output():find("CharInfoMenu #1(dialog) visible=NO", 1, true))
+assert(output():find("CharInfoMenu and PDA root: different", 1, true))
 assert(not output():find("Private Pilot", 1, true))
 assert(#changes == 0 and invoked == 0 and invalid_calls == 0)
 run("kafter")
@@ -500,25 +509,39 @@ attrs[k_dialog].visible = "YES"
 focused = k_button
 timers[2].fn()
 out = output()
-assert(out:find("BEGIN K snapshot (delayed)", 1, true))
-assert(out:find("FocusDialog/1/2", 1, true))
-assert(out:find("active=YES action=function", 1, true))
+assert(out:find("BEGIN K snapshot (delayed) v12", 1, true))
+assert(out:find("CharInfoMenu #1(dialog) visible=YES", 1, true))
+assert(out:find("focus inside=yes", 1, true))
+assert(out:find("CharInfo/1/1/2/1", 1, true))
+assert(out:find("title=Faction Standings:", 1, true))
+assert(out:find("title=Close active=YES action=function", 1, true))
 assert(out:find("END K snapshot (delayed)", 1, true))
-assert(not out:find("Private Pilot", 1, true))
+assert(not out:find("Private Pilot", 1, true) and not out:find("Private standings", 1, true))
 assert(#changes == 0 and invoked == 0 and invalid_calls == 0)
 old_output = output()
 timers[2].fn()
 assert(output() == old_output, "timer must be one-shot")
+run("kafter")
+assert(unload and timers[3])
+unload()
+assert(timers[3].killed)
+attrs[k_dialog].destroyed = true
+old_output = output()
+timers[3].fn()
+run("k")
+assert(output() == old_output and invalid_calls == 0, "no inspection after unload")
 
--- Missing focus/global enumeration and timers are benign. The known
--- direct PDATargetInfo anchor can still be inspected.
+-- Missing/invalid candidates and timers are benign. A plain table is
+-- never passed to GetType; the known PDA is still inspectable.
 lines, command = {}, nil
 env, panel, rows, frame, changes = visual_environment()
 env.PDATargetInfo = k_pda
-env._G = false
+env.CharInfoMenu = {}
 install(env)
 run("k")
 assert(output():find("PDATargetInfo=userdata", 1, true))
+assert(output():find("CharInfoMenu=table", 1, true))
+assert(output():find("K CharInfoMenu: no verified native handle", 1, true))
 assert(output():find("GetFocus=nil", 1, true))
 run("kafter")
 assert(output():find("K timer unavailable", 1, true))

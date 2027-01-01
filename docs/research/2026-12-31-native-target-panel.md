@@ -373,3 +373,26 @@ shutdown. A regression mock reproduces the stale handles and callback
 order; all five local client suites pass. Live reload verification and
 the K-window chat snapshots remain outstanding. No K-window controls
 or production server code were changed.
+
+## K live capture: CharInfoMenu candidate (v11)
+
+The supplied delayed chat screenshot reported GetType, GetParent,
+and GetFocus as available. CharInfoMenu and KeyInfoDialog were
+userdata; PDATargetInfo was also userdata. The global table was
+unavailable and the HUD inventory worked.
+
+PDATargetInfo led through vbox/frame/vbox/hbox/vbox to a dialog
+with visible=NO and raster 1024x768; its detail labels were hidden.
+It is not evidence of the open K window's contents. The focus
+ancestry began at a visible toggle and reached a visible hbox
+at the eighth inspected level without reaching a dialog. The
+capture did not yet identify the open character-info container.
+
+V12 focuses on the live-discovered CharInfoMenu candidate, attempts
+one guarded native type classification, follows its and the focus
+ancestors up to sixteen levels, and lists bounded container paths
+in the delayed capture. Exact static captions from the user's
+K screenshot are recognized, including Faction Standings and the
+native interaction buttons; other titles remain summarized. It
+also cancels the scheduled read on interface unload. Mock tests
+pass. No actual K window tree or modification is yet verified.

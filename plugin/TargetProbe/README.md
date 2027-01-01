@@ -134,11 +134,14 @@ Restore the production standing preference after removing the probe.
 The mock tests verify the lifecycle but do not establish actual VO
 vbox rendering or device scaling.
 
-## Eleventh live test: K target interaction window (read-only)
+## Twelfth live test: K character-info menu (read-only)
 
-The branded production flight HUD is now confirmed working. Leave
-Skynet enabled; this separate test does not append or modify any UI.
-Select a target and leave the K window closed, then run:
+The v11 delayed capture found CharInfoMenu as userdata; the PDA
+dialog was hidden. The focused v12 probe attempts to classify that
+specific named candidate, compares its ancestor chain and visibility,
+and follows the current native focus up to sixteen levels.
+
+Keep Skynet enabled. With a player target selected and K closed, run:
 
 ```text
 /targetprobe k
@@ -146,21 +149,18 @@ Select a target and leave the K window closed, then run:
 ```
 
 Immediately after the second command, press K normally. Leave the
-window open for at least six seconds, then close it. The second
-capture uses one local timer so the window can remain open even
-if it blocks command entry. Capture the chat output between the
-BEGIN and END K snapshot messages (both captures) and, if possible,
-a screenshot of the open K window.
+window open for at least six seconds, then close it. Capture the
+chat output from BEGIN to END K snapshot, using more than one
+screenshot if needed.
 
-The probe reads candidate global names and Lua types, the previously
-verified PDATargetInfo ancestry and child tree, and focus ancestry
-if VO exposes the native focus getter. The delayed capture can
-inspect a verified dialog tree. Native titles are summarized rather
-than printed; button action types are read, never invoked. The
-probe does not invoke interface factories, change the K binding,
-alter native callbacks, or request player stats. Unknown globals
-are not passed to IUP; traversals and candidate inventories are
-bounded.
+The immediate capture is short; the delayed capture lists the
+candidate container tree with indexed child paths, visible state,
+raster size and expand information. The only literal titles printed
+are exact static captions previously visible in the user's screenshot.
+Other titles are summarized. The probe checks button action types
+but never invokes them. The timer is cancelled on interface unload.
+No native widget, key binding, interaction button, or production
+Skynet code is changed.
 
 ## Read-only snapshot
 
