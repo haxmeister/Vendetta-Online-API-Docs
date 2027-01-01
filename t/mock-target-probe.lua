@@ -735,7 +735,7 @@ assert(content[2].title == "Standing: Ally" and content[5].title == " "
 local actions = {{"Ally","Neutral"}, {"KOS","Clear"}, {"Grant...","Revoke"}}
 for j, index in ipairs({3,4,7}) do
     local row = content[index]
-    assert(native(row).kind == "hbox" and row.homogeneous == "YES" and row.normalizesize == "HORIZONTAL")
+    assert(native(row).kind == "hbox" and not row.homogeneous)
     for k, title in ipairs(actions[j]) do
         local b = row[k]
         assert(b.title == title and b.font == "Button-Font" and b.expand == "HORIZONTAL"
@@ -788,7 +788,7 @@ assert(output():find("K map/refresh failed", 1, true))
 assert(output():find("K test panel removed", 1, true) and invalid_calls == 0)
 
 -- Prefer the game's stationbutton constructor; it still returns a
--- native button. The uniform grid no longer uses fills.
+-- native button. Natural sizes are measured before expansion.
 lines, command = {}, nil
 e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
 local factory_calls = 0
@@ -808,7 +808,7 @@ timers[1].fn()
 panel_test = assert(column[3])
 assert(factory_calls == 6 and output():find("K button factory=stationbutton", 1, true))
 content = panel_test[2][1]
-assert(not content[3][3] and content[3].homogeneous == "YES")
+assert(native(content[3][3]).kind == "fill")
 assert(content[3][1].expand == "HORIZONTAL")
 assert(output():find("K grid row 3", 1, true))
 assert(output():find("K frame bg=", 1, true))
@@ -837,6 +837,53 @@ panel_test = assert(column[3])
 content = panel_test[2][1]
 assert(content.margin == "12x12" and content.gap == 4 and content[3].gap == 8)
 timers[3].fn()
+assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
+
+-- Live-like stationbutton captions yield different natural rasters.
+-- The probe equalizes only its own buttons from current measurements.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.stationbutton = function(opts)
+    local w = widget("button", opts.title)
+    attrs[w].action, attrs[w].expand = opts.action, opts.expand
+    attrs[w].rastersize = (40 + #opts.title*6) .. "x21"
+    attrs[w].size = attrs[w].rastersize
+    return w
+end
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+panel_test = assert(column[3])
+content = panel_test[2][1]
+for _, index in ipairs({3,4,7}) do
+    for j = 1, 2 do assert(content[index][j].rastersize == "88x21") end
+end
+assert(output():find("equalize measured natural rasters to 88x21",1,true))
+assert(output():find("K grid uniform=YES",1,true))
+assert(controls[1][1].rastersize == "100x20")
+timers[2].fn()
+assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
+
+-- A dedicated background container, if exposed, is preferred over
+-- the themed frame. Its children are still verified and removed.
+lines, command = {}, nil
+e, menu, column, heading, factions, controls, timers, changes = k_visual_environment()
+e.iup.backgroundbox = function(opts)
+    local w = widget("backgroundbox", nil, opts[1])
+    attrs[w].bgcolor = opts.bgcolor
+    return w
+end
+e.iup.frame = function() error("themed frame must not be used") end
+install(e)
+run("kpanel")
+attrs[menu].visible = "YES"
+timers[1].fn()
+panel_test = assert(column[3])
+assert(native(panel_test[2]).kind == "backgroundbox")
+assert(panel_test[2].bgcolor == "35 43 52")
+assert(output():find("K background factory=backgroundbox",1,true))
+timers[2].fn()
 assert(not column[3] and attrs[panel_test].destroyed and invalid_calls == 0)
 
 for _, saved in ipairs(handles) do

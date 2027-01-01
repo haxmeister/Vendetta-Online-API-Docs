@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (seventeenth live test).
+-- Standalone VO target UI research probe (eighteenth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -846,6 +846,16 @@ local function k_button_style(name, w)
     log("K " .. name .. " style: " .. table.concat(values, " "))
 end
 
+-- Native layout attributes turned out not to equalize the cells.
+-- Parse only actual, positive dimensions from the currently mapped
+-- UI; never use a hard-coded size or convert logical units to pixels.
+local function k_dimensions(value)
+    if type(value) ~= "string" then return end
+    local w, h = value:match("^%s*(%d+)%s*[xX]%s*(%d+)%s*$")
+    w, h = tonumber(w), tonumber(h)
+    if w and h and w > 0 and h > 0 and w < math.huge and h < math.huge then return w, h end
+end
+
 local function k_make_panel(r, font)
     local api = r.api
     local factory = type(read(function() return api.stationbutton end)) == "function"
@@ -854,13 +864,28 @@ local function k_make_panel(r, font)
     -- copied texture or a hand-drawn imitation of a native button.
     log("K button factory=" .. factory .. "; stationbutton="
         .. type(read(function() return api.stationbutton end)))
-    for _, name in ipairs({factory, "hbox", "vbox", "frame"}) do
+    local background = type(read(function() return api.backgroundbox end)) == "function"
+        and "backgroundbox" or type(read(function() return api.flatframe end)) == "function"
+        and "flatframe" or "frame"
+    local capabilities = {}
+    for _, name in ipairs({"backgroundbox", "flatframe", "stationframe", "canvas",
+        "image", "imagergb", "imagergba", "normalizer", "gridbox"}) do
+        capabilities[#capabilities+1] = name .. "=" .. type(read(function() return api[name] end))
+    end
+    log("K background factory=" .. background .. "; " .. table.concat(capabilities, " "))
+    for _, name in ipairs({factory, "hbox", "vbox", background}) do
         if type(read(function() return api[name] end)) ~= "function" then
             log("K panel: native " .. name .. " constructor unavailable; nothing changed")
             return
         end
     end
     local button_font = k_font(r.native_button)
+    local reference_size = read(function() return r.native_button.size end)
+    local reference_raster = read(function() return r.native_button.rastersize end)
+    if not k_dimensions(reference_size) then reference_size = nil end
+    if not k_dimensions(reference_raster) then reference_raster = nil end
+    log("K native button reference: size=" .. layout_value(reference_size)
+        .. " raster=" .. layout_value(reference_raster))
     -- Derive spacing from the current native button gap or mapped
     -- heading height. Never impose a fixed physical button size.
     local native_gap = read(function() return r.buttons1.gap end)
@@ -905,20 +930,30 @@ local function k_make_panel(r, font)
             font = font, expand = "HORIZONTAL"})
     end
     local function button(title)
-        return make("button", {title = title, font = button_font, expand = "HORIZONTAL",
+        local opts = {title = title, font = button_font, expand = "NO",
             action = function()
                 log("K test button clicked: " .. title .. " (no game or server action)")
                 return read(function() return api.DEFAULT end)
-            end}, nil, factory)
+            end}
+        -- Copy the current native logical size when available;
+        -- otherwise copy the native raster size, not a fixed width.
+        if reference_size then opts.size = reference_size
+        elseif reference_raster then opts.rastersize = reference_raster end
+        return make("button", opts, nil, factory)
     end
     local function pair(a, b)
         local left = button(a)
         local right = left and button(b)
         if not right then return end
-        -- Two equal cells, no natural-width fillers. Every row expands
-        -- to the same content width; the native layout owns sizing.
-        return make("hbox", {expand = "HORIZONTAL", gap = gap,
-            homogeneous = "YES", normalizesize = "HORIZONTAL"}, {left, right})
+        -- Start compact, with an optional native fill. Equalize from
+        -- actual mapped button measurements before trying expansion.
+        local children = {left, right}
+        if type(read(function() return api.fill end)) == "function" then
+            local fill = make("fill", {})
+            if not fill then return end
+            children[3] = fill
+        end
+        return make("hbox", {expand = "HORIZONTAL", gap = gap}, children)
     end
     local children = {}
     local function add(node)
@@ -939,7 +974,7 @@ local function k_make_panel(r, font)
     end
     local content = make("vbox", {expand = "HORIZONTAL", gap = vertical,
         margin = margin, bgcolor = dark}, children)
-    local framed = content and make("frame", {expand = "HORIZONTAL", bgcolor = dark}, {content})
+    local framed = content and make(background, {expand = "HORIZONTAL", bgcolor = dark}, {content})
     local spacer = framed and label(" ", "195 213 220")
     local root = spacer and make("vbox", {expand = "HORIZONTAL", gap = 0, margin = "0x0"},
         {spacer, framed})
@@ -952,7 +987,61 @@ local function k_make_panel(r, font)
     r.probe_header = children[1].handle
     r.probe_rows = {children[3], children[4], children[7]}
     r.probe_button = children[3].children[1].handle
+    r.probe_buttons = {}
+    for _, row in ipairs(r.probe_rows) do
+        for i = 1, 2 do r.probe_buttons[#r.probe_buttons+1] = row.children[i].handle end
+    end
     return root.handle
+end
+
+local function k_align_grid(r)
+    local function measurements(attribute)
+        local maxw, maxh, minw, minh
+        for _, w in ipairs(r.probe_buttons) do
+            local width, height = k_dimensions(read(function() return w[attribute] end))
+            if not width then return end
+            maxw, maxh = math.max(maxw or width, width), math.max(maxh or height, height)
+            minw, minh = math.min(minw or width, width), math.min(minh or height, height)
+        end
+        return maxw, maxh, maxw-minw <= 1 and maxh-minh <= 1
+    end
+    local function set_all(attribute, value)
+        if not k_attached(r) then return false end
+        for _, w in ipairs(r.probe_buttons) do
+            if not call(function() w[attribute] = value end) then return false end
+        end
+        return call(r.api.Refresh, r.column) and k_attached(r)
+    end
+    local width, height, equal = measurements("rastersize")
+    if not width then log("K grid: native raster measurements unavailable"); return k_attached(r) end
+    if not equal then
+        log("K grid: equalize measured natural rasters to " .. width .. "x" .. height)
+        if not set_all("rastersize", width .. "x" .. height) and not k_attached(r) then return false end
+        width, height, equal = measurements("rastersize")
+        if not equal then
+            -- Some VO controls use logical SIZE rather than RASTERSIZE.
+            -- Measure in that attribute's own units, do not assume pixels.
+            local sw, sh = measurements("size")
+            if sw then
+                log("K grid: try measured logical size " .. sw .. "x" .. sh)
+                if not set_all("size", sw .. "x" .. sh) and not k_attached(r) then return false end
+                width, height, equal = measurements("rastersize")
+            end
+        end
+    end
+    if equal then
+        -- Only expand after equalizing the natural widths. If the native
+        -- allocator introduces unequal cells again, retain compact sizes.
+        if not set_all("expand", "HORIZONTAL") and not k_attached(r) then return false end
+        local _, _, expanded_equal = measurements("rastersize")
+        if not expanded_equal then
+            log("K grid: expansion uneven; retain compact equal-width controls")
+            if not set_all("expand", "NO") and not k_attached(r) then return false end
+        end
+    end
+    local _, _, final_equal = measurements("rastersize")
+    log("K grid uniform=" .. (final_equal and "YES" or "NO"))
+    return k_attached(r)
 end
 
 local function k_add(panel_test)
@@ -1004,6 +1093,11 @@ local function k_add(panel_test)
         k_remove()
         return
     end
+    if panel_test and not k_align_grid(r) then
+        log("K grid resize not verified; attempting removal")
+        k_remove()
+        return
+    end
     local reference = panel_test and r.probe_header or w
     local actual = read(function() return reference.font end)
     local value = (type(actual) == "number" or type(actual) == "string") and tonumber(actual)
@@ -1028,6 +1122,11 @@ local function k_add(panel_test)
         log("K frame bg=" .. layout_value(read(function() return r.probe_frame.bgcolor end))
             .. " content bg=" .. layout_value(read(function() return r.probe_content.bgcolor end))
             .. " margin=" .. layout_value(read(function() return r.probe_content.margin end)))
+        local style = {}
+        for _, key in ipairs({"image", "bgimage", "background", "border", "uv", "centeruv"}) do
+            style[#style+1] = key .. "=" .. shape(read(function() return r.probe_frame[key] end))
+        end
+        log("K frame style: " .. table.concat(style, " "))
     end
     local seconds = panel_test and 30 or 20
     if not k_schedule(seconds*1000, k_remove) then
@@ -1082,4 +1181,4 @@ RegisterUserCommand("targetprobe", function(_, args)
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v17 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")
+log("visual probe v18 loaded; /targetprobe [snapshot|add|brand|plain|layout|k|kafter|kadd|kpanel|kremove|remove|status|hide|show|typography]")

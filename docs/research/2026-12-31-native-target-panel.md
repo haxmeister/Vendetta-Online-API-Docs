@@ -503,3 +503,25 @@ background attributes, so visual equality and the actual dark fill
 remain unverified. Mock tests verify attributes, geometry inputs,
 missing frame constructor refusal and complete owned-tree removal.
 Production remains unchanged.
+
+## K v17 live result: native attributes not sufficient
+
+The new frame and padding rendered, but the frame retained VO's
+themed surface rather than the requested dark RGB fill. Button
+widths still differed in each row, despite the homogeneous and
+normalizesize requests. Both conclusions are visual observations;
+the attribute readbacks were not supplied.
+
+V18 copies the currently mapped native interaction button's explicit
+logical or raster size when available. It measures the new buttons
+after mapping, attempts a common measured size, and expands only
+when the measured widths stay equal; otherwise it retains compact
+widths. Sizing modifies owned buttons only and is recomputed for
+each test with the current UI geometry. It also inventories native
+background constructors and prefers a backgroundbox or flatframe
+if exposed, falling back to the themed frame otherwise. It does not
+extract or recreate texture assets. The chat reports the chosen
+factory, measured rasters and background style attribute shapes.
+Mocks exercise differing natural widths, the dedicated-background
+constructor path, and cleanup. Live sizing and background remain
+unverified. Production code is unchanged.
