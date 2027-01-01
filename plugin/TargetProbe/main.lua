@@ -1,4 +1,4 @@
--- Standalone VO target UI research probe (fifth live test).
+-- Standalone VO target UI research probe (sixth live test).
 -- Snapshot/status are read-only; explicit visual commands edit only our label.
 local function log(message)
     print("[TargetProbe] " .. message)
@@ -269,6 +269,42 @@ local function status()
     log("status: " .. state .. "; index=" .. indexed .. "; visible=" .. visible .. "; last=" .. last_result)
 end
 
+-- Inspect styles without assuming which IUP font attributes VO supports.
+-- Never write a native font or use computed raster dimensions as a font.
+local function font_value(w, key)
+    local ok, value = pcall(function() return w[key] end)
+    if not ok then return "unavailable" end
+    if type(value) == "string" then
+        return string.sub(string.gsub(value, "[%c\127]", " "), 1, 64)
+    end
+    if type(value) == "number" or type(value) == "boolean" then return tostring(value) end
+    return type(value)
+end
+
+local function typography()
+    local api = visual_api()
+    local current = api and layout(api)
+    if not current then log("Typography: flight HUD not verified"); return end
+    local function describe(name, w)
+        log(name .. ": font=" .. font_value(w, "font")
+            .. "; face=" .. font_value(w, "fontface")
+            .. "; size=" .. font_value(w, "fontsize")
+            .. "; style=" .. font_value(w, "fontstyle"))
+        log(name .. ": fontscale=" .. font_value(w, "fontscale")
+            .. "; size=" .. font_value(w, "size")
+            .. "; raster=" .. font_value(w, "rastersize"))
+    end
+    -- Read the actual labels in the verified native name and ship rows.
+    describe("HUD name", at(current.rows[1], 2))
+    describe("HUD ship", at(current.rows[5], 2))
+    if owned and ownership(owned) == "attached" then
+        describe("Probe label", owned.label)
+    else
+        log("Probe label: not attached; use /targetprobe add for comparison")
+    end
+    dimensions(current, "typography")
+end
+
 local function visibility(value)
     local r = owned
     if not r or ownership(r) ~= "attached" then
@@ -386,13 +422,14 @@ RegisterUserCommand("targetprobe", function(_, args)
     if action == "add" then fn = add_row
     elseif action == "remove" then fn = remove_row
     elseif action == "status" then fn = status
+    elseif action == "typography" then fn = typography
     elseif action == "hide" then fn = function() visibility("NO") end
     elseif action == "show" then fn = function() visibility("YES") end
     elseif action and action ~= "snapshot" then
-        log("Usage: /targetprobe [snapshot|add|remove|status|hide|show]")
+        log("Usage: /targetprobe [snapshot|add|remove|status|hide|show|typography]")
         return
     end
     local ok = pcall(fn)
     if not ok then log("Probe stopped by an unexpected error; reload the interface if a row remains") end
 end)
-log("visual probe v5 loaded; /targetprobe [snapshot|add|remove|status|hide|show]")
+log("visual probe v6 loaded; /targetprobe [snapshot|add|remove|status|hide|show|typography]")

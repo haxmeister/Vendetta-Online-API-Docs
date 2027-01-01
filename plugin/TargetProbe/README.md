@@ -51,6 +51,24 @@ Hide/show changes only the test label's visibility. No native row,
 frame size, callback or Skynet data is changed. If structural removal
 cannot be verified, reload the game interface rather than force it.
 
+## Sixth live test: compare font and HUD scale
+
+With the owned test label attached, run:
+
+```text
+/targetprobe typography
+```
+
+Capture the printed font and size attributes at the current game
+resolution. Remove the test label before changing screen settings.
+Then select a target, add the test label again, and repeat at a smaller
+resolution (or a different HUD scale). If the game rebuilds the HUD,
+reload the interface before adding the probe again.
+
+Compare the native name and ship rows with the test label. This
+command only reads the attributes; it does not change the resolution,
+font, HUD scale or widget sizes.
+
 ## Read-only snapshot
 
 ```text

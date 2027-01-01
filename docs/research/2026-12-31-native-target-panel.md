@@ -184,12 +184,33 @@ attaching anything. Both cases pass. V5 has not been tested in VO yet.
 
 The user reported that all the v5 commands worked in the game: add,
 status, hide, show, and remove. This verifies the manual native-label
-lifecycle using the revised ownership check. The status text, precise
-frame dimensions, and whether hiding also reclaims vertical space were
-not included in the report. The native parent relationship is sufficient
+lifecycle using the revised ownership check. The user subsequently confirmed that hiding the label shrinks the target
+panel back to its original size. Exact frame dimensions and status text
+were not supplied. This supports keeping one label attached and hiding
+it when no Skynet information should be displayed. The native parent relationship is sufficient
 for the successful probe; the exact behavior of numeric child indexing
 should not be assumed beyond the earlier observations.
 
 Production Skynet remains unchanged. The next step is to agree on HUD
 presentation and lifetime, then use the existing confirmed-player target
 resolution and complete alliance standings cache to drive the native row.
+
+## Visual probe v6: HUD typography and scaling
+
+The user asked whether the label text will scale on a smaller screen.
+The v3-v5 label uses the native IUP label default font, with no fixed
+font size or raster dimensions. That alone does not establish that it
+uses exactly the same HUD scaling as the native labels.
+
+The new read-only /targetprobe typography command compares the current
+HUD name and ship labels with the owned test label. It prints the
+accessible font, fontface, fontsize, fontstyle, fontscale, size and
+rastersize attributes without setting any of them. Compare captures
+at the normal resolution and a smaller resolution or different game
+HUD scale. Do not assume every candidate attribute exists or that
+rastersize is a scalable style value.
+
+The mock test verifies the command performs no native mutations.
+The results from the actual game at different screen settings are
+not yet known.
+

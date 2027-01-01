@@ -297,6 +297,26 @@ assert(not panel[6])
 check_rows(panel, rows)
 assert(invalid_calls == 0)
 
+-- Typography is read-only: no size or font attributes are written.
+lines, command = {}, nil
+env, panel, rows, frame, changes = visual_environment()
+attrs[env.HUD.targetname].font = "Native HUD font"
+attrs[env.HUD.targetshiptype].fontsize = "10"
+install(env)
+run("add")
+test_label = panel[6]
+attrs[test_label].font = "Default label font"
+local count = #changes
+run("typography")
+assert(#changes == count, "typography must not make native edit calls")
+assert(output():find("HUD name: font=Native HUD font", 1, true))
+assert(output():find("HUD ship: font=nil; face=nil; size=10", 1, true))
+assert(output():find("Probe label: font=Default label font", 1, true))
+assert(attrs[test_label].font == "Default label font")
+check_rows(panel, rows)
+run("remove")
+assert(invalid_calls == 0)
+
 for _, saved in ipairs(handles) do
     debug.setmetatable(saved[1], saved[2])
     saved[1]:close()
